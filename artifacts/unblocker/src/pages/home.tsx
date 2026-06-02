@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 import unblockVideo from "@assets/videoplayback_(5)_1780432944909.mp4";
+import bypassVideo from "@assets/bypass_justin_video.mp4";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 
 // Proxy "engines".
@@ -63,6 +64,8 @@ export default function Home() {
   const [showMelvin, setShowMelvin] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [showBypass, setShowBypass] = useState(false);
+  const bypassVideoRef = useRef<HTMLVideoElement>(null);
   const [engine, setEngine] = useState<Engine>(ENGINES[0]);
   const [address, setAddress] = useState("");
   const [selfSrc, setSelfSrc] = useState("");
@@ -83,6 +86,15 @@ export default function Home() {
     v.play().catch(() => undefined);
   }, [showVideo]);
 
+  // Play the bypass video from the start whenever it's shown (Shift+?).
+  useEffect(() => {
+    if (!showBypass) return;
+    const v = bypassVideoRef.current;
+    if (!v) return;
+    v.currentTime = 0;
+    v.play().catch(() => undefined);
+  }, [showBypass]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === ":" && e.shiftKey) {
@@ -95,11 +107,15 @@ export default function Home() {
       } else if (e.key === ">" && e.shiftKey) {
         // Shift+. plays the secret video full screen.
         setShowVideo(true);
+      } else if (e.key === "?" && e.shiftKey) {
+        // Shift+? plays the bypass video full screen.
+        setShowBypass(true);
       } else if (e.key === "Escape") {
         setShowConfirm(false);
         setShowLagNotice(false);
         setShowMelvin(false);
         setShowVideo(false);
+        setShowBypass(false);
         setIsOpen(false);
       }
     };
@@ -266,6 +282,36 @@ export default function Home() {
               data-testid="video-caption"
             >
               imagine trying to go in the website melvin
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Bypass video — toggled with Shift+? */}
+      <AnimatePresence>
+        {showBypass && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black"
+            onClick={() => setShowBypass(false)}
+            data-testid="bypass-overlay"
+          >
+            <video
+              ref={bypassVideoRef}
+              src={bypassVideo}
+              className="max-h-full max-w-full"
+              autoPlay
+              playsInline
+              onEnded={() => setShowBypass(false)}
+              data-testid="bypass-video"
+            />
+            <p
+              className="pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 px-6 text-center text-2xl font-bold text-orange-500 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-3xl"
+              data-testid="bypass-caption"
+            >
+              Melvin btw Your not getting the website Bypass By Justin
             </p>
           </motion.div>
         )}

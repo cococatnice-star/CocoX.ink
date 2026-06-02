@@ -1,7 +1,6 @@
-import { useState, useEffect } from "react";
-import { Search } from "lucide-react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Search, ArrowLeft, ArrowRight, RotateCw, Home as HomeIcon, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Input } from "@/components/ui/input";
 import catImage from "@assets/OIP_1780362088576.png";
 
 const QUICK_LINKS = [
@@ -53,8 +52,6 @@ function PadlockIcon() {
           </feMerge>
         </filter>
       </defs>
-
-      {/* Arch / shackle */}
       <path
         d="M32 92 L32 52 Q32 10 80 10 Q128 10 128 52 L128 92"
         stroke="url(#archGrad)"
@@ -63,22 +60,8 @@ function PadlockIcon() {
         fill="none"
         filter="url(#shadow)"
       />
-      <path
-        d="M32 92 L32 52 Q32 10 80 10 Q128 10 128 52 L128 92"
-        stroke="#f0f0f0"
-        strokeWidth="8"
-        strokeLinecap="round"
-        fill="none"
-        opacity="0.5"
-        strokeDasharray="4 200"
-        strokeDashoffset="-10"
-      />
-
-      {/* Lock body */}
       <rect x="14" y="86" width="132" height="98" rx="14" fill="url(#bodyGrad)" filter="url(#shadow)" />
       <rect x="14" y="86" width="132" height="20" rx="14" fill="#3de4ff" opacity="0.3" />
-
-      {/* Shield on body */}
       <path
         d="M80 104 L62 114 L62 132 Q62 148 80 156 Q98 148 98 132 L98 114 Z"
         fill="url(#shieldGrad)"
@@ -89,7 +72,6 @@ function PadlockIcon() {
         fill="#1ab4d0"
         opacity="0.5"
       />
-      {/* Shield checkmark */}
       <path
         d="M71 130 L77 136 L90 122"
         stroke="white"
@@ -98,8 +80,6 @@ function PadlockIcon() {
         strokeLinejoin="round"
         fill="none"
       />
-
-      {/* Ellipse shadow under lock */}
       <ellipse cx="80" cy="190" rx="52" ry="8" fill="#000" opacity="0.25" />
     </svg>
   );
@@ -107,7 +87,12 @@ function PadlockIcon() {
 
 export default function Home() {
   const [isOpen, setIsOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [currentUrl, setCurrentUrl] = useState("");
+  const [addressBar, setAddressBar] = useState("");
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [loading, setLoading] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -117,41 +102,73 @@ export default function Home() {
         setIsOpen(false);
       }
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const openUrl = (url: string) => {
-    const a = document.createElement("a");
-    a.href = url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  const navigate = useCallback((url: string) => {
+    let fullUrl = url.trim();
+    if (!fullUrl) return;
+    if (!fullUrl.startsWith("http://") && !fullUrl.startsWith("https://")) {
+      if (fullUrl.includes(".") && !fullUrl.includes(" ")) {
+        fullUrl = "https://" + fullUrl;
+      } else {
+        fullUrl = `https://www.google.com/search?q=${encodeURIComponent(fullUrl)}`;
+      }
+    }
+    setCurrentUrl(fullUrl);
+    setAddressBar(fullUrl);
+    setLoading(true);
+    setHistory((prev) => {
+      const newHist = prev.slice(0, historyIndex + 1);
+      newHist.push(fullUrl);
+      setHistoryIndex(newHist.length - 1);
+      return newHist;
+    });
+  }, [historyIndex]);
+
+  const goBack = () => {
+    if (historyIndex > 0) {
+      const newIndex = historyIndex - 1;
+      setHistoryIndex(newIndex);
+      const url = history[newIndex];
+      setCurrentUrl(url);
+      setAddressBar(url);
+      setLoading(true);
+    }
   };
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) return;
-
-    if (
-      searchQuery.includes(".") &&
-      !searchQuery.includes(" ") &&
-      !searchQuery.startsWith("http")
-    ) {
-      openUrl(`https://${searchQuery}`);
-    } else if (searchQuery.startsWith("http")) {
-      openUrl(searchQuery);
-    } else {
-      openUrl(`https://www.google.com/search?q=${encodeURIComponent(searchQuery)}`);
+  const goForward = () => {
+    if (historyIndex < history.length - 1) {
+      const newIndex = historyIndex + 1;
+      setHistoryIndex(newIndex);
+      const url = history[newIndex];
+      setCurrentUrl(url);
+      setAddressBar(url);
+      setLoading(true);
     }
+  };
+
+  const refresh = () => {
+    if (iframeRef.current && currentUrl) {
+      setLoading(true);
+      iframeRef.current.src = currentUrl;
+    }
+  };
+
+  const goHome = () => {
+    setCurrentUrl("");
+    setAddressBar("");
+  };
+
+  const handleAddressSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    navigate(addressBar);
   };
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#4a4a4a]">
-      {/* Disguise View — matches lualol.com style */}
+      {/* Disguise View */}
       <div
         className="flex min-h-screen flex-col items-center justify-center gap-2 p-4"
         data-testid="disguise-page"
@@ -173,74 +190,142 @@ export default function Home() {
             animate={{ y: 0 }}
             exit={{ y: "100%", transition: { duration: 0 } }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-50 flex flex-col bg-background p-6 dark text-foreground overflow-y-auto"
+            className="fixed inset-0 z-50 flex flex-col bg-background dark text-foreground"
             data-testid="hidden-panel"
           >
-            <div className="mx-auto w-full max-w-4xl flex-1 flex flex-col">
+            {/* Top bar */}
+            <div className="flex items-center gap-2 border-b border-border bg-card px-3 py-2 shrink-0">
+              {/* Brand + creator */}
+              <span className="text-base font-extrabold text-primary mr-1 shrink-0">CocoX</span>
 
-              {/* Header */}
-              <div className="flex items-center justify-between mb-6 mt-2">
-                <h1 className="text-3xl font-extrabold tracking-tight text-primary">
-                  CocoX
-                </h1>
-                <div className="flex items-center gap-4">
-                  <img
-                    src={catImage}
-                    alt="Joshua Melvin"
-                    className="h-12 w-12 rounded-full object-cover border-2 border-primary shadow-md"
-                    data-testid="creator-image"
-                  />
-                  <p className="text-sm text-muted-foreground">
-                    Made By <span className="font-semibold text-foreground">Joshua Melvin</span>
-                    <br />
-                    <span className="text-xs opacity-60 italic">Does not believe me</span>
-                  </p>
+              {/* Nav buttons */}
+              <button
+                onClick={goBack}
+                disabled={historyIndex <= 0}
+                className="p-1.5 rounded-lg hover:bg-accent disabled:opacity-30 transition-colors"
+                data-testid="btn-back"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <button
+                onClick={goForward}
+                disabled={historyIndex >= history.length - 1}
+                className="p-1.5 rounded-lg hover:bg-accent disabled:opacity-30 transition-colors"
+                data-testid="btn-forward"
+              >
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <button
+                onClick={refresh}
+                disabled={!currentUrl}
+                className="p-1.5 rounded-lg hover:bg-accent disabled:opacity-30 transition-colors"
+                data-testid="btn-refresh"
+              >
+                <RotateCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              </button>
+              <button
+                onClick={goHome}
+                className="p-1.5 rounded-lg hover:bg-accent transition-colors"
+                data-testid="btn-home"
+              >
+                <HomeIcon className="h-4 w-4" />
+              </button>
+
+              {/* Address bar */}
+              <form onSubmit={handleAddressSubmit} className="flex-1 flex items-center relative">
+                <Search className="absolute left-3 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                <input
+                  type="text"
+                  value={addressBar}
+                  onChange={(e) => setAddressBar(e.target.value)}
+                  placeholder="Search or enter URL..."
+                  className="w-full rounded-full bg-muted pl-8 pr-4 py-1.5 text-sm outline-none focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground"
+                  data-testid="search-input"
+                />
+              </form>
+
+              {/* Creator badge */}
+              <div className="flex items-center gap-2 ml-1 shrink-0">
+                <img
+                  src={catImage}
+                  alt="Joshua Melvin"
+                  className="h-7 w-7 rounded-full object-cover border border-primary"
+                  data-testid="creator-image"
+                />
+                <span className="text-xs text-muted-foreground hidden sm:block">
+                  <span className="font-medium text-foreground">Joshua Melvin</span>
+                  <span className="block opacity-50 italic text-[10px]">Does not believe me</span>
+                </span>
+              </div>
+
+              {/* Close */}
+              <button
+                onClick={() => setIsOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-accent transition-colors ml-1 shrink-0"
+                data-testid="btn-close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Content area */}
+            <div className="flex-1 overflow-hidden relative">
+              {/* Home screen — quick links grid */}
+              {!currentUrl && (
+                <div className="h-full overflow-y-auto p-6">
+                  <div className="mx-auto max-w-4xl">
+                    <p className="mb-6 text-center text-sm text-muted-foreground">
+                      Pick a site to open it right here — no new tab
+                    </p>
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                      {QUICK_LINKS.map((link) => (
+                        <button
+                          key={link.domain}
+                          onClick={() => navigate(`https://${link.domain}`)}
+                          data-testid={`quick-link-${link.domain}`}
+                          className="group flex flex-col items-center justify-center rounded-2xl bg-card p-6 transition-all hover:scale-105 hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                        >
+                          <img
+                            src={`https://www.google.com/s2/favicons?domain=${link.domain}&sz=64`}
+                            alt={link.name}
+                            className="mb-3 h-12 w-12 rounded-lg object-contain shadow-sm transition-transform group-hover:scale-110"
+                          />
+                          <span className="text-center text-sm font-medium text-card-foreground">
+                            {link.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-8 text-center text-xs text-muted-foreground/50">
+                      Press Shift+. or Esc to hide
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Search Bar */}
-              <div className="mb-8 relative">
-                <form onSubmit={handleSearch} className="relative">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-5 w-5" />
-                  <Input
-                    type="text"
-                    placeholder="Search or enter URL"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="h-14 w-full rounded-2xl border-none bg-card pl-12 pr-4 text-lg shadow-sm focus-visible:ring-1 focus-visible:ring-primary"
-                    data-testid="search-input"
-                    autoFocus
+              {/* Embedded browser iframe */}
+              {currentUrl && (
+                <>
+                  <iframe
+                    ref={iframeRef}
+                    src={currentUrl}
+                    className="h-full w-full border-0"
+                    onLoad={() => setLoading(false)}
+                    onError={() => setLoading(false)}
+                    data-testid="browser-iframe"
+                    title="browser"
+                    allow="fullscreen"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"
                   />
-                </form>
-              </div>
-
-              {/* Quick Links Grid */}
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 flex-1 content-start">
-                {QUICK_LINKS.map((link) => (
-                  <button
-                    key={link.domain}
-                    onClick={() => openUrl(`https://${link.domain}`)}
-                    data-testid={`quick-link-${link.domain}`}
-                    className="group flex flex-col items-center justify-center rounded-2xl bg-card p-6 transition-all hover:scale-105 hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
-                  >
-                    <img
-                      src={`https://www.google.com/s2/favicons?domain=${link.domain}&sz=64`}
-                      alt={link.name}
-                      className="mb-4 h-12 w-12 rounded-lg object-contain shadow-sm transition-transform group-hover:scale-110"
+                  {/* Blocked-site overlay */}
+                  {!loading && (
+                    <div
+                      id="blocked-hint"
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0"
                     />
-                    <span className="text-center text-sm font-medium text-card-foreground">
-                      {link.name}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Hint Text */}
-              <div className="mt-6 pt-4 text-center">
-                <p className="text-xs text-muted-foreground/60">
-                  Press Shift+. or Esc to hide
-                </p>
-              </div>
+                  )}
+                </>
+              )}
             </div>
           </motion.div>
         )}

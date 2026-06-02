@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Volume2, VolumeX } from "lucide-react";
+import { RotateCw, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/OIP_1780362088576.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
-import bgMusic from "@assets/ytmp3free.cc_mild-high-club-homage-instrumental-slowed-brhomyz_1780366743576.mp3";
+import unblockVideo from "@assets/videoplayback_(5)_1780432944909.mp4";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 
 // Proxy "engines".
@@ -61,8 +61,8 @@ export default function Home() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [showLagNotice, setShowLagNotice] = useState(false);
   const [showMelvin, setShowMelvin] = useState(false);
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [muted, setMuted] = useState(false);
+  const [showVideo, setShowVideo] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [engine, setEngine] = useState<Engine>(ENGINES[0]);
   const [address, setAddress] = useState("");
   const [selfSrc, setSelfSrc] = useState("");
@@ -71,81 +71,17 @@ export default function Home() {
   // their src from the address bar; external engines use their fixed URL.
   const currentSrc = isBrowserEngine(engine) ? selfSrc : engine.url ?? "";
   const showStartHint = isBrowserEngine(engine) && !selfSrc;
-  const unlockedRef = useRef(false);
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
 
-  // Cosmetic path scramble: rewrite the path after the domain to a random
-  // string on load (e.g. /yhedfgbuyhu3) so the URL looks different each visit.
-  // NOTE: browsers forbid JS from changing the domain itself (the .wtf part) —
-  // only the path/query/hash can be touched. Uses replaceState so it doesn't
-  // trigger a navigation or reload.
+  // Play the secret video from the start whenever it's shown (Shift+.).
   useEffect(() => {
-    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-    const len = 9 + Math.floor(Math.random() * 6); // 9–14 chars
-    let slug = "";
-    for (let i = 0; i < len; i++) {
-      slug += chars[Math.floor(Math.random() * chars.length)];
-    }
-    try {
-      window.history.replaceState(null, "", `/${slug}`);
-    } catch {
-      /* no-op */
-    }
-  }, []);
-
-  // Turn the (already-playing-but-muted) track audible. Idempotent.
-  const unlockAudio = () => {
-    if (unlockedRef.current) return;
-    const audio = audioRef.current;
-    if (!audio) return;
-    unlockedRef.current = true;
-    audio.muted = false;
-    setMuted(false);
-    audio.play().catch(() => undefined);
-  };
-
-  // Background music. Browsers block *audible* autoplay until the user
-  // interacts, but muted autoplay is allowed — so the track starts immediately
-  // (silent) and we unmute on the first gesture anywhere on the page. We
-  // explicitly ignore gestures on the music button so it can manage itself
-  // (otherwise one click would both unmute via this listener and toggle off
-  // via the button, requiring a second click to actually hear it).
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.volume = 0.4;
-    audio.muted = true;
-    audio.play().catch(() => undefined);
-
-    const onGesture = (e: Event) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest?.('[data-testid="btn-toggle-music"]')) return;
-      unlockAudio();
-    };
-    document.addEventListener("pointerdown", onGesture);
-    document.addEventListener("keydown", onGesture);
-    document.addEventListener("touchstart", onGesture);
-    return () => {
-      document.removeEventListener("pointerdown", onGesture);
-      document.removeEventListener("keydown", onGesture);
-      document.removeEventListener("touchstart", onGesture);
-    };
-  }, []);
-
-  const toggleMute = () => {
-    // First press just turns the music on (no audible playback yet).
-    if (!unlockedRef.current) {
-      unlockAudio();
-      return;
-    }
-    const audio = audioRef.current;
-    if (!audio) return;
-    const next = !audio.muted;
-    audio.muted = next;
-    setMuted(next);
-    if (!next && audio.paused) audio.play().catch(() => undefined);
-  };
+    if (!showVideo) return;
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = 0;
+    v.play().catch(() => undefined);
+  }, [showVideo]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -156,10 +92,14 @@ export default function Home() {
         } else {
           setShowConfirm(true);
         }
+      } else if (e.key === ">" && e.shiftKey) {
+        // Shift+. plays the secret video full screen.
+        setShowVideo(true);
       } else if (e.key === "Escape") {
         setShowConfirm(false);
         setShowLagNotice(false);
         setShowMelvin(false);
+        setShowVideo(false);
         setIsOpen(false);
       }
     };
@@ -299,17 +239,31 @@ export default function Home() {
         >
           Request Access
         </button>
-        <button
-          onClick={toggleMute}
-          className="absolute right-4 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-black/30 text-white/70 backdrop-blur-sm hover:bg-black/50 hover:text-white transition-colors"
-          aria-label={muted ? "Turn music on" : "Turn music off"}
-          data-testid="btn-toggle-music"
-        >
-          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-        </button>
       </div>
 
-      <audio ref={audioRef} src={bgMusic} loop preload="auto" />
+      {/* Secret video — toggled with Shift+. */}
+      <AnimatePresence>
+        {showVideo && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black"
+            onClick={() => setShowVideo(false)}
+            data-testid="video-overlay"
+          >
+            <video
+              ref={videoRef}
+              src={unblockVideo}
+              className="max-h-full max-w-full"
+              autoPlay
+              playsInline
+              onEnded={() => setShowVideo(false)}
+              data-testid="secret-video"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
 
       {/* Password Modal */}

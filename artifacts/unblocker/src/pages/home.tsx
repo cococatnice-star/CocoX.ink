@@ -101,6 +101,32 @@ export default function Home() {
     setAddressBar("");
   };
 
+  const handleIframeLoad = () => {
+    setLoading(false);
+    if (!currentUrl) return;
+    try {
+      const win = iframeRef.current?.contentWindow;
+      if (!win) return;
+      const loc = win.location;
+      // Proxied pages load from our own origin at /api/proxy. If the iframe is
+      // on our origin but NOT at the proxy path, the site escaped the proxy
+      // (e.g. a direct location.href = "/foo" navigation). Re-route it.
+      if (
+        loc.origin === window.location.origin &&
+        !loc.pathname.startsWith("/api/proxy")
+      ) {
+        const lastOrigin = new URL(currentUrl).origin;
+        const intended = lastOrigin + loc.pathname + loc.search + loc.hash;
+        if (iframeRef.current) {
+          setLoading(true);
+          iframeRef.current.src = `/api/proxy?url=${encodeURIComponent(intended)}`;
+        }
+      }
+    } catch {
+      // Cross-origin access throws once a real external page is loaded — ignore.
+    }
+  };
+
   const openPasswordModal = () => {
     setPasswordInput("");
     setPasswordError(false);
@@ -339,7 +365,7 @@ export default function Home() {
                     ref={iframeRef}
                     src={proxiedSrc}
                     className="h-full w-full border-0"
-                    onLoad={() => setLoading(false)}
+                    onLoad={handleIframeLoad}
                     onError={() => setLoading(false)}
                     data-testid="browser-iframe"
                     title="browser"

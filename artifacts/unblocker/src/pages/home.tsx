@@ -262,7 +262,7 @@ export default function Home() {
               data-testid="secret-video"
             />
             <p
-              className="pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 px-6 text-center text-2xl font-bold text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-3xl"
+              className="pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 px-6 text-center text-2xl font-bold text-orange-500 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-3xl"
               data-testid="video-caption"
             >
               imagine trying to go in the website melvin

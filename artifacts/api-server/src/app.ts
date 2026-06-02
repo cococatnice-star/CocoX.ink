@@ -26,8 +26,16 @@ app.use(
   }),
 );
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+
+// The proxy route forwards raw request bodies upstream, so it must NOT have its
+// body consumed by the JSON/urlencoded parsers.
+const skipProxy =
+  (mw: express.RequestHandler): express.RequestHandler =>
+  (req, res, next) =>
+    req.path.startsWith("/api/proxy") ? next() : mw(req, res, next);
+
+app.use(skipProxy(express.json()));
+app.use(skipProxy(express.urlencoded({ extended: true })));
 
 app.use("/api", router);
 

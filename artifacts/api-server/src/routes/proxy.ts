@@ -55,8 +55,20 @@ async function assertSafeHost(hostname: string): Promise<void> {
   }
 }
 
-async function safeFetch(start: URL, headers: Record<string, string>) {
+interface SafeFetchOptions {
+  method?: string;
+  body?: Buffer;
+}
+
+async function safeFetch(
+  start: URL,
+  headers: Record<string, string>,
+  options: SafeFetchOptions = {},
+) {
   let current = start;
+  let method = options.method ?? "GET";
+  let body = options.body;
+  const hdrs: Record<string, string> = { ...headers };
   for (let i = 0; i <= MAX_REDIRECTS; i++) {
     await assertSafeHost(current.hostname);
     const controller = new AbortController();
@@ -64,7 +76,9 @@ async function safeFetch(start: URL, headers: Record<string, string>) {
     let response: Response;
     try {
       response = await fetch(current.toString(), {
-        headers: { ...headers, Referer: current.origin },
+        method,
+        headers: { ...hdrs, Referer: current.origin },
+        body: method === "GET" || method === "HEAD" ? undefined : body,
         redirect: "manual",
         signal: controller.signal,
       });
@@ -79,11 +93,58 @@ async function safeFetch(start: URL, headers: Record<string, string>) {
       if (current.protocol !== "http:" && current.protocol !== "https:") {
         throw new Error("Blocked redirect protocol");
       }
+      // 303, and 301/302 on POST, become a bodyless GET per browser behavior.
+      if (
+        response.status === 303 ||
+        ((response.status === 301 || response.status === 302) &&
+          method === "POST")
+      ) {
+        method = "GET";
+        body = undefined;
+        delete hdrs["Content-Type"];
+      }
       continue;
     }
     return { response, finalUrl: current };
   }
   throw new Error("Too many redirects");
+}
+
+function readRawBody(req: import("express").Request): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    const timer = setTimeout(() => {
+      finish(() => {
+        reject(new Error("Request body read timed out"));
+        req.destroy();
+      });
+    }, REQUEST_TIMEOUT_MS);
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        finish(() => {
+          reject(new Error("Request body too large"));
+          req.destroy();
+        });
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => finish(() => resolve(Buffer.concat(chunks))));
+    req.on("aborted", () =>
+      finish(() => reject(new Error("Request aborted by client"))),
+    );
+    req.on("close", () => finish(() => reject(new Error("Request closed"))));
+    req.on("error", (err) => finish(() => reject(err)));
+  });
 }
 
 function proxify(absoluteUrl: string): string {
@@ -222,7 +283,7 @@ function rewriteHtml(html: string, base: URL): string {
   return html;
 }
 
-router.get("/proxy", async (req, res): Promise<void> => {
+router.all("/proxy", async (req, res): Promise<void> => {
   const rawUrl = Array.isArray(req.query.url)
     ? req.query.url[0]
     : req.query.url;
@@ -246,7 +307,11 @@ router.get("/proxy", async (req, res): Promise<void> => {
   }
 
   try {
-    const { response: upstream, finalUrl } = await safeFetch(target, {
+    const method = req.method.toUpperCase();
+    const hasBody = method !== "GET" && method !== "HEAD";
+    const body = hasBody ? await readRawBody(req) : undefined;
+
+    const headers: Record<string, string> = {
       "User-Agent":
         req.get("user-agent") ??
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
@@ -254,6 +319,13 @@ router.get("/proxy", async (req, res): Promise<void> => {
         req.get("accept") ??
         "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
       "Accept-Language": "en-US,en;q=0.9",
+    };
+    const reqContentType = req.get("content-type");
+    if (hasBody && reqContentType) headers["Content-Type"] = reqContentType;
+
+    const { response: upstream, finalUrl } = await safeFetch(target, headers, {
+      method,
+      body,
     });
 
     // Strip headers that would block framing or break rendering through the proxy.
@@ -271,21 +343,45 @@ router.get("/proxy", async (req, res): Promise<void> => {
       return;
     }
 
-    // Pass through everything else (CSS, JS, images, fonts, etc.) untouched,
-    // enforcing a max size to avoid buffering huge downloads in memory.
+    // Pass through everything else (CSS, JS, images, fonts, etc.) untouched.
+    // Reject early on declared length, then stream while counting bytes so a
+    // large chunked response can't be fully buffered before being rejected.
     const declared = Number(upstream.headers.get("content-length") ?? "0");
     if (declared > MAX_BODY_BYTES) {
       res.status(502).send("Resource too large to proxy");
       return;
     }
-    const buffer = Buffer.from(await upstream.arrayBuffer());
-    if (buffer.byteLength > MAX_BODY_BYTES) {
-      res.status(502).send("Resource too large to proxy");
-      return;
-    }
     if (contentType) res.setHeader("Content-Type", contentType);
     res.setHeader("Cache-Control", "public, max-age=3600");
-    res.status(upstream.status).send(buffer);
+    res.status(upstream.status);
+
+    if (!upstream.body) {
+      res.end();
+      return;
+    }
+
+    const reader = upstream.body.getReader();
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > MAX_BODY_BYTES) {
+            await reader.cancel();
+            res.destroy();
+            return;
+          }
+          if (!res.write(Buffer.from(value))) {
+            await new Promise<void>((r) => res.once("drain", r));
+          }
+        }
+      }
+      res.end();
+    } catch {
+      res.destroy();
+    }
   } catch (err) {
     req.log.error({ err, url: target.origin }, "Proxy fetch failed");
     res

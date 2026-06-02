@@ -5,7 +5,7 @@ import catImage from "@assets/OIP_1780362088576.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 
 const QUICK_LINKS = [
-  { name: "Google", domain: "google.com" },
+  { name: "DuckDuckGo", domain: "duckduckgo.com" },
   { name: "YouTube", domain: "youtube.com" },
   { name: "Coolmath Games", domain: "coolmathgames.com" },
   { name: "Slope Game", domain: "slope-game.com" },
@@ -49,7 +49,7 @@ export default function Home() {
       if (fullUrl.includes(".") && !fullUrl.includes(" ")) {
         fullUrl = "https://" + fullUrl;
       } else {
-        fullUrl = `https://www.google.com/search?q=${encodeURIComponent(fullUrl)}`;
+        fullUrl = `https://duckduckgo.com/?q=${encodeURIComponent(fullUrl)}`;
       }
     }
     setCurrentUrl(fullUrl);

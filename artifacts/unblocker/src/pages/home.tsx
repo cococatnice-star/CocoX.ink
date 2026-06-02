@@ -93,6 +93,10 @@ export default function Home() {
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [loading, setLoading] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [passwordError, setPasswordError] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -165,6 +169,26 @@ export default function Home() {
     setAddressBar("");
   };
 
+  const openPasswordModal = () => {
+    setPasswordInput("");
+    setPasswordError(false);
+    setShowPasswordModal(true);
+    setTimeout(() => passwordRef.current?.focus(), 50);
+  };
+
+  const submitPassword = () => {
+    if (passwordInput === "CocoXontop") {
+      setShowPasswordModal(false);
+      setPasswordInput("");
+      setPasswordError(false);
+      setIsOpen(true);
+    } else {
+      setPasswordError(true);
+      setPasswordInput("");
+      setTimeout(() => passwordRef.current?.focus(), 50);
+    }
+  };
+
   const handleAddressSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     navigate(addressBar);
@@ -184,7 +208,77 @@ export default function Home() {
           This website has been blocked by your administrator.
         </p>
         <PadlockIcon />
+        <button
+          onClick={openPasswordModal}
+          className="mt-10 text-xs text-[#888888] underline underline-offset-2 hover:text-[#aaaaaa] transition-colors"
+          data-testid="btn-request-access"
+        >
+          Request Access
+        </button>
       </div>
+
+      {/* Password Modal */}
+      <AnimatePresence>
+        {showPasswordModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setShowPasswordModal(false);
+                setPasswordError(false);
+              }
+            }}
+            data-testid="password-modal"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: "spring", damping: 20, stiffness: 260 }}
+              className="w-full max-w-xs rounded-2xl bg-[#1a1d24] border border-[#2a2d34] p-6 flex flex-col gap-4 shadow-2xl"
+            >
+              <p className="text-center text-sm font-semibold text-[#29b6d8]">
+                Enter Access Code
+              </p>
+              <input
+                ref={passwordRef}
+                type="password"
+                value={passwordInput}
+                onChange={(e) => {
+                  setPasswordInput(e.target.value);
+                  setPasswordError(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitPassword();
+                  if (e.key === "Escape") {
+                    setShowPasswordModal(false);
+                    setPasswordError(false);
+                  }
+                }}
+                placeholder="Password"
+                className="rounded-lg border border-[#2a2d34] bg-[#0f1117] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#29b6d8] transition-colors"
+                data-testid="password-input"
+                autoComplete="off"
+              />
+              {passwordError && (
+                <p className="text-center text-xs text-red-400" data-testid="password-error">
+                  Incorrect password. Try again.
+                </p>
+              )}
+              <button
+                onClick={submitPassword}
+                className="rounded-lg bg-[#29b6d8] py-3 text-sm font-semibold text-white hover:bg-[#1fa3c4] active:scale-95 transition-all"
+                data-testid="btn-submit-password"
+              >
+                Unlock
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Hidden Panel */}
       <AnimatePresence>

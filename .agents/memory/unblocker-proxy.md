@@ -39,18 +39,26 @@ server-side proxy in the api-server (`/api/proxy?url=<target>`).
 - Address-bar non-URL queries resolve to DuckDuckGo (`duckduckgo.com/?q=`), not
   Google — user preference.
 
-## CocoX delegates browsing to kahoot.cc's "kiwi" proxy
-- **Why:** our own `/api/proxy` (regex HTML rewriting) can't handle SPA/login
-  sites; kahoot.cc runs a real service-worker proxy that does. So the CocoX panel
-  embeds `https://kahoot.cc/kiwi.html` directly in an iframe instead.
-- **Constraints to respect:** (1) the embed is cross-origin, so our own UI cannot
-  drive its navigation — kiwi has its own search bar; don't try to reattach an
-  address bar/quick-links to it. (2) The iframe must NOT be sandboxed — a sandbox
-  blocks the proxy's service worker. (3) It depends on a third-party domain and an
-  undocumented deep-link past their PIN gate, so keep a load-timeout + retry
-  fallback; expect silent breakage if kahoot.cc changes routing/gate/CSP.
-- `/api/proxy` (all-methods, SSRF-hardened) is kept but no longer used by the UI.
+## Engine selection: self-host is default, third-party proxies are fallbacks
+- The CocoX panel has an engine dropdown. The default `self` engine uses our own
+  `/api/proxy` with an address/search bar; the others (`kiwi`=kahoot.cc/kiwi,
+  croxy, invisi, uv) embed third-party proxy sites directly.
+- **Why self is default and matters most:** a school/network filter (GoGuardian
+  etc.) blocks by **domain**. Embedding a third-party proxy in an iframe does NOT
+  hide it — the browser still connects to `croxyproxy.com`/`kahoot.cc`/etc., which
+  the filter sees and blocks. The ONLY approach that evades domain-level blocking
+  is routing through OUR OWN domain (`/api/proxy` on the app's origin), because
+  then the filter only ever sees the app's domain. Confirmed in practice: user's
+  school blocked every third-party engine; self-host is the real lever.
+- **Corollary:** once the school blocks the app's OWN domain, even self-host dies
+  and a new domain is needed. There is no client-side or code fix for
+  domain-level blocking — be honest about this.
+- Constraints for the third-party `kiwi` embed: must NOT be sandboxed (sandbox
+  breaks its service worker); cross-origin so we can't drive its navigation; it
+  deep-links past a PIN gate and can break silently if kahoot.cc changes.
 
 ## Accepted limitation
-- Heavy SPA/login sites on our OWN regex proxy still break — that's why CocoX
-  delegates to kahoot.cc's kiwi proxy instead.
+- Heavy SPA/login sites and video (YouTube/googlevideo streaming) still break on
+  our regex `/api/proxy` — server-side regex rewriting can't fully handle modern
+  JS apps. Third-party service-worker proxies (kiwi/UV/Scramjet) handle more but
+  are domain-blocked on a managed network. No engine reliably does YouTube video.

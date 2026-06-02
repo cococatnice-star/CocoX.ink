@@ -5,17 +5,40 @@ import catImage from "@assets/OIP_1780362088576.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 import bgMusic from "@assets/ytmp3free.cc_mild-high-club-homage-instrumental-slowed-brhomyz_1780366743576.mp3";
 
-// Selectable proxy "engines". Hosted proxies get blocked or go down often, so
-// the panel lets the user switch between several. If one is blocked on the
-// school network, they can try the next. kahoot.cc/kiwi deep-links past its PIN
-// gate (PIN 0000) straight onto the browser.
-type Engine = { id: string; label: string; url: string };
+// Proxy "engines".
+//
+// "self" is our OWN server-side proxy (/api/proxy on this same domain). All
+// traffic flows through this app's domain, so the school filter only ever sees
+// our domain — not the destination site. This is the only engine that routes
+// through our domain; the rest are third-party hosted proxies on their own
+// domains (which a school filter can independently block). kahoot.cc/kiwi
+// deep-links past its PIN gate (PIN 0000).
+type Engine = {
+  id: string;
+  label: string;
+  kind: "self" | "external";
+  url?: string;
+};
 const ENGINES: Engine[] = [
-  { id: "kiwi", label: "CocoX", url: "https://kahoot.cc/kiwi.html" },
-  { id: "croxy", label: "Croxy", url: "https://www.croxyproxy.com" },
-  { id: "invisi", label: "Invisi", url: "https://invisiproxy.com" },
-  { id: "uv", label: "UV", url: "https://ultravioletproxy.com" },
+  { id: "self", label: "CocoX", kind: "self" },
+  { id: "kiwi", label: "Kiwi", kind: "external", url: "https://kahoot.cc/kiwi.html" },
+  { id: "croxy", label: "Croxy", kind: "external", url: "https://www.croxyproxy.com" },
+  { id: "invisi", label: "Invisi", kind: "external", url: "https://invisiproxy.com" },
+  { id: "uv", label: "UV", kind: "external", url: "https://ultravioletproxy.com" },
 ];
+
+// Turn what the user typed into a proxied URL. Full URLs and bare domains go
+// straight through; anything else becomes a DuckDuckGo (html, proxy-friendly)
+// search. Routed through our own /api/proxy on this origin.
+const toProxied = (input: string): string => {
+  const v = input.trim();
+  if (!v) return "";
+  let target: string;
+  if (/^https?:\/\//i.test(v)) target = v;
+  else if (/^[^\s/]+\.[^\s/]{2,}/.test(v) && !v.includes(" ")) target = `https://${v}`;
+  else target = `https://duckduckgo.com/html/?q=${encodeURIComponent(v)}`;
+  return `/api/proxy?url=${encodeURIComponent(target)}`;
+};
 
 export default function Home() {
   const [isOpen, setIsOpen] = useState(false);
@@ -33,6 +56,13 @@ export default function Home() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [muted, setMuted] = useState(false);
   const [engine, setEngine] = useState<Engine>(ENGINES[0]);
+  const [address, setAddress] = useState("");
+  const [selfSrc, setSelfSrc] = useState("");
+
+  // What the iframe should currently show. The self engine drives its src from
+  // the address bar; external engines use their fixed URL.
+  const currentSrc = engine.kind === "self" ? selfSrc : engine.url ?? "";
+  const showStartHint = engine.kind === "self" && !selfSrc;
   const unlockedRef = useRef(false);
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
@@ -146,8 +176,14 @@ export default function Home() {
   };
 
   // Reset spinner each time the panel opens so a reopen shows correct state.
+  // Skip arming when the self engine has nothing to load yet (start hint shown).
   useEffect(() => {
     if (!isOpen) return;
+    if (engine.kind === "self" && !selfSrc) {
+      setLoading(false);
+      setLoadFailed(false);
+      return;
+    }
     armLoad();
     return () => {
       if (loadTimer.current) window.clearTimeout(loadTimer.current);
@@ -156,18 +192,38 @@ export default function Home() {
   }, [isOpen]);
 
   const refresh = () => {
-    if (!iframeRef.current) return;
+    if (!iframeRef.current || !currentSrc) return;
     armLoad();
-    iframeRef.current.src = engine.url;
+    iframeRef.current.src = currentSrc;
   };
 
-  // Switch proxy engine: reset the spinner and let the iframe reload via the
-  // bound src. No-op if the same engine is picked.
+  // Switch proxy engine. External engines load immediately via their fixed URL;
+  // the self engine waits for an address (unless one was already entered).
   const changeEngine = (id: string) => {
     const next = ENGINES.find((e) => e.id === id);
     if (!next || next.id === engine.id) return;
-    armLoad();
+    if (next.kind === "external" || (next.kind === "self" && selfSrc)) {
+      armLoad();
+    } else {
+      if (loadTimer.current) window.clearTimeout(loadTimer.current);
+      setLoading(false);
+      setLoadFailed(false);
+    }
     setEngine(next);
+  };
+
+  // Navigate the self engine to whatever is in the address bar. Re-submitting
+  // the same destination won't change the iframe src (so no load event fires) —
+  // treat that as a manual reload instead, which forces the iframe to reload.
+  const submitAddress = () => {
+    const proxied = toProxied(address);
+    if (!proxied) return;
+    if (proxied === selfSrc) {
+      refresh();
+      return;
+    }
+    armLoad();
+    setSelfSrc(proxied);
   };
 
   const openPasswordModal = () => {
@@ -452,7 +508,34 @@ export default function Home() {
                 ))}
               </select>
 
-              <div className="flex-1" />
+              {engine.kind === "self" ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submitAddress();
+                  }}
+                  className="flex-1 flex items-center gap-1 min-w-0"
+                >
+                  <input
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Search or enter a website"
+                    className="flex-1 min-w-0 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary"
+                    data-testid="input-address"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 active:scale-95 transition-all shrink-0"
+                    data-testid="btn-go"
+                  >
+                    Go
+                  </button>
+                </form>
+              ) : (
+                <div className="flex-1" />
+              )}
 
               {/* Creator badge */}
               <div className="flex items-center gap-2 ml-1 shrink-0">
@@ -482,7 +565,7 @@ export default function Home() {
             <div className="flex-1 overflow-hidden relative">
               <iframe
                 ref={iframeRef}
-                src={engine.url}
+                src={currentSrc}
                 className="h-full w-full border-0"
                 onLoad={handleLoaded}
                 onError={() => {
@@ -495,6 +578,15 @@ export default function Home() {
                 allow="fullscreen; autoplay; clipboard-write; gamepad"
                 allowFullScreen
               />
+              {showStartHint && !loading && !loadFailed && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+                  <span className="text-2xl font-extrabold text-primary">CocoX</span>
+                  <p className="text-sm text-muted-foreground max-w-xs" data-testid="start-hint">
+                    Type a website or search above and press Enter. Everything
+                    loads through this site's own address.
+                  </p>
+                </div>
+              )}
               {loading && !loadFailed && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background">
                   <RotateCw className="h-8 w-8 animate-spin text-primary" />

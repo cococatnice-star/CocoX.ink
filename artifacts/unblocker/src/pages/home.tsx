@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X } from "lucide-react";
+import { RotateCw, X, Volume2, VolumeX } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/OIP_1780362088576.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
+import bgMusic from "@assets/ytmp3free.cc_mild-high-club-homage-instrumental-slowed-brhomyz_1780366743576.mp3";
 
 // kahoot.cc's working service-worker proxy browser ("kiwi"). Deep-linking to
 // /kiwi.html lands past the PIN gate (PIN 0000) straight on the browser.
@@ -21,8 +22,42 @@ export default function Home() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [showLagNotice, setShowLagNotice] = useState(false);
   const [showMelvin, setShowMelvin] = useState(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [muted, setMuted] = useState(false);
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
+
+  // Try to autoplay background music on load; if the browser blocks autoplay,
+  // start it on the first user interaction.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = 0.4;
+    const tryPlay = () => {
+      audio.play().catch(() => undefined);
+    };
+    tryPlay();
+    const onInteract = () => {
+      tryPlay();
+      window.removeEventListener("pointerdown", onInteract);
+      window.removeEventListener("keydown", onInteract);
+    };
+    window.addEventListener("pointerdown", onInteract);
+    window.addEventListener("keydown", onInteract);
+    return () => {
+      window.removeEventListener("pointerdown", onInteract);
+      window.removeEventListener("keydown", onInteract);
+    };
+  }, []);
+
+  const toggleMute = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const next = !muted;
+    setMuted(next);
+    audio.muted = next;
+    if (!next && audio.paused) audio.play().catch(() => undefined);
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -115,7 +150,18 @@ export default function Home() {
         >
           Request Access
         </button>
+        <button
+          onClick={toggleMute}
+          className="absolute right-4 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-black/30 text-white/70 backdrop-blur-sm hover:bg-black/50 hover:text-white transition-colors"
+          aria-label={muted ? "Turn music on" : "Turn music off"}
+          data-testid="btn-toggle-music"
+        >
+          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+        </button>
       </div>
+
+      <audio ref={audioRef} src={bgMusic} loop preload="auto" />
+
 
       {/* Password Modal */}
       <AnimatePresence>

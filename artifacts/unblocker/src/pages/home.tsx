@@ -149,7 +149,7 @@ export default function Home() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.key === ">" || e.key === ":") && e.shiftKey) {
+      if (e.key === ":" && e.shiftKey) {
         // Toggle: if already open, close directly; otherwise ask to confirm first.
         if (isOpenRef.current) {
           setIsOpen(false);
@@ -375,7 +375,7 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      {/* Confirmation before entering (Shift+.) */}
+      {/* Confirmation before entering (Shift+:) */}
       <AnimatePresence>
         {showConfirm && (
           <motion.div

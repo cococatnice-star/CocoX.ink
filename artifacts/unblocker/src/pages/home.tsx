@@ -52,6 +52,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const loadTimer = useRef<number | null>(null);
+  const navToken = useRef(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
@@ -211,6 +212,9 @@ export default function Home() {
   const changeEngine = (id: string) => {
     const next = ENGINES.find((e) => e.id === id);
     if (!next || next.id === engine.id) return;
+    // Invalidate any in-flight async navigation (e.g. a UV ensureUvReady still
+    // awaiting) so its completion can't set selfSrc for the engine we left.
+    navToken.current++;
     if (isBrowserEngine(next)) setSelfSrc("");
     if (next.kind === "external") {
       armLoad();
@@ -228,13 +232,17 @@ export default function Home() {
   // The UV engine needs its service worker + bare transport ready first.
   const submitAddress = async () => {
     if (!address.trim()) return;
+    const token = ++navToken.current;
     armLoad();
     let nextSrc: string;
     if (engine.kind === "uv") {
       try {
         await ensureUvReady();
+        // Bail if the user switched engines or re-navigated while we awaited.
+        if (navToken.current !== token) return;
         nextSrc = encodeUvUrl(toTarget(address));
       } catch {
+        if (navToken.current !== token) return;
         if (loadTimer.current) window.clearTimeout(loadTimer.current);
         setLoading(false);
         setLoadFailed(true);

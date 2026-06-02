@@ -57,8 +57,28 @@ server-side proxy in the api-server (`/api/proxy?url=<target>`).
   breaks its service worker); cross-origin so we can't drive its navigation; it
   deep-links past a PIN gate and can break silently if kahoot.cc changes.
 
-## Accepted limitation
-- Heavy SPA/login sites and video (YouTube/googlevideo streaming) still break on
-  our regex `/api/proxy` — server-side regex rewriting can't fully handle modern
-  JS apps. Third-party service-worker proxies (kiwi/UV/Scramjet) handle more but
-  are domain-blocked on a managed network. No engine reliably does YouTube video.
+## Self-hosted Ultraviolet engine (default "CocoX")
+- The regex `/api/proxy` can't carry cookies or rewrite deep JS, so heavy SPAs
+  (YouTube/Google) break on it. We now self-host **Ultraviolet v3** (a service-worker
+  proxy) + a **TompHTTP Bare server**, all on our own origin, as the default engine
+  ("CocoX"). The old regex engine is kept as a fallback ("CocoX Lite").
+- **Why same-origin matters (again):** UV/Bare run under `/api/*` on the app's own
+  domain, so the filter still only ever sees the app domain — the domain-blocking
+  rule from above still holds (third-party SW proxies fail because their domain is
+  visible; ours is not).
+- **Wiring:** UV/baremux/baremod browser dist dirs are copied into the server bundle
+  at build time; the server serves them static under `/api/uv`, `/api/baremux`,
+  `/api/baremod` and runs the Bare server at `/api/bare/` (HTTP transport only — no
+  wisp/epoxy, to avoid WebSockets through the shared proxy). The client registers a
+  service worker (scope `/api/uv/service/`) and points the iframe at the encoded URL.
+- **Gotchas that cost time:**
+  - UV ships `uv.sw.js` that only DEFINES the worker class — you must write a custom
+    `sw.js` that importScripts the bundle/config/sw and wires the `fetch` listener.
+  - The SW scope (`/api/uv/service/`) does NOT control the SPA at `/`, so you cannot
+    use `navigator.serviceWorker.ready`; wait on the registration worker's
+    `statechange`→`activated` (and reject on `redundant`/timeout) instead.
+  - Bare's `connectionLimiter` defaults to 10 conns/IP — far too low behind Replit's
+    shared proxy where clients share upstream IPs; raise it or media sites get 429s.
+  - **SSRF:** Bare's `blockLocal: true` is mandatory (same private-IP concern as
+    `/api/proxy`). Known residual risk: `/api/proxy` still has a DNS-rebinding/TOCTOU
+    window between its `lookup()` and `fetch()` — harden if revisited.

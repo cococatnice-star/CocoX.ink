@@ -222,17 +222,47 @@ function rewriteHtml(html: string, base: URL): string {
       var _open=window.open;
       window.open=function(u){return _open.call(window,u?px(u):u,"_self");};
     }catch(e){}
-    // fetch
+    // fetch. Rewriting a Request object is delicate: passing a Request as init
+    // to "new Request(url, req)" throws for streaming bodies (needs duplex) and
+    // otherwise silently drops the POST body, which breaks SPA APIs (e.g.
+    // YouTube search) and makes the app think it is offline. So for Request
+    // inputs we read the body bytes first and rebuild the Request faithfully.
     try{
       var _fetch=window.fetch;
       if(_fetch){
         window.fetch=function(input,init){
           try{
-            if(typeof input==="string"){input=px(input);}
-            else if(input&&input.url){input=new Request(px(input.url),input);}
+            if(typeof input==="string"){return _fetch.call(window,px(input),init);}
+            if(typeof Request!=="undefined"&&input instanceof Request){
+              var nu=px(input.url);
+              if(nu===input.url)return _fetch.call(window,input,init);
+              var hasBody=input.method!=="GET"&&input.method!=="HEAD";
+              if(!hasBody){
+                return _fetch.call(window,new Request(nu,{
+                  method:input.method,headers:input.headers,
+                  mode:"cors",credentials:input.credentials,
+                  redirect:input.redirect,referrerPolicy:input.referrerPolicy
+                }),init);
+              }
+              return input.clone().arrayBuffer().then(function(buf){
+                return _fetch.call(window,new Request(nu,{
+                  method:input.method,headers:input.headers,body:buf,
+                  mode:"cors",credentials:input.credentials,
+                  redirect:input.redirect,referrerPolicy:input.referrerPolicy
+                }),init);
+              });
+            }
           }catch(e){}
-          return _fetch.call(this,input,init);
+          return _fetch.call(window,input,init);
         };
+      }
+    }catch(e){}
+    // Block service worker registration: a SW intercepts network requests in
+    // its own context (bypassing our patched fetch) and would try to reach the
+    // real origin, breaking the proxy. Force the app onto the patched fetch path.
+    try{
+      if(navigator.serviceWorker){
+        navigator.serviceWorker.register=function(){return Promise.reject(new Error("blocked"));};
       }
     }catch(e){}
     // XMLHttpRequest

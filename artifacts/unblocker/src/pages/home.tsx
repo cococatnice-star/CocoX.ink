@@ -18,12 +18,21 @@ export default function Home() {
   const [passwordInput, setPasswordInput] = useState("");
   const [passwordError, setPasswordError] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const isOpenRef = useRef(false);
+  isOpenRef.current = isOpen;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === ">" && e.shiftKey) {
-        setIsOpen((prev) => !prev);
+        // Toggle: if already open, close directly; otherwise ask to confirm first.
+        if (isOpenRef.current) {
+          setIsOpen(false);
+        } else {
+          setShowConfirm(true);
+        }
       } else if (e.key === "Escape") {
+        setShowConfirm(false);
         setIsOpen(false);
       }
     };
@@ -162,6 +171,56 @@ export default function Home() {
               >
                 Unlock
               </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Confirmation before entering (Shift+.) */}
+      <AnimatePresence>
+        {showConfirm && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowConfirm(false);
+            }}
+            data-testid="confirm-modal"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: "spring", damping: 20, stiffness: 260 }}
+              className="w-full max-w-sm rounded-2xl bg-[#1a1d24] border border-[#2a2d34] p-6 flex flex-col gap-4 shadow-2xl text-center"
+            >
+              <p className="text-base font-semibold text-white">
+                Are you sure you want to continue?
+              </p>
+              <p className="text-sm text-[#9aa0aa]" data-testid="confirm-message">
+                We are not responsible if you get in trouble.
+              </p>
+              <div className="flex gap-3 mt-2">
+                <button
+                  onClick={() => {
+                    setShowConfirm(false);
+                    setIsOpen(true);
+                  }}
+                  className="flex-1 rounded-lg bg-[#29b6d8] py-3 text-sm font-semibold text-white hover:bg-[#1fa3c4] active:scale-95 transition-all"
+                  data-testid="btn-confirm-yes"
+                >
+                  Yes
+                </button>
+                <button
+                  onClick={() => setShowConfirm(false)}
+                  className="flex-1 rounded-lg border border-[#2a2d34] bg-[#0f1117] py-3 text-sm font-semibold text-[#cccccc] hover:bg-[#15181f] active:scale-95 transition-all"
+                  data-testid="btn-confirm-no"
+                >
+                  No
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

@@ -149,10 +149,14 @@ export default function Home() {
     }
   };
 
+  const proxiedSrc = currentUrl
+    ? `/api/proxy?url=${encodeURIComponent(currentUrl)}`
+    : "";
+
   const refresh = () => {
     if (iframeRef.current && currentUrl) {
       setLoading(true);
-      iframeRef.current.src = currentUrl;
+      iframeRef.current.src = proxiedSrc;
     }
   };
 
@@ -308,7 +312,7 @@ export default function Home() {
                 <>
                   <iframe
                     ref={iframeRef}
-                    src={currentUrl}
+                    src={proxiedSrc}
                     className="h-full w-full border-0"
                     onLoad={() => setLoading(false)}
                     onError={() => setLoading(false)}

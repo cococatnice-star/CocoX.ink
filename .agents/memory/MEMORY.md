@@ -1,0 +1,1 @@
+- [Unblocker site proxy](unblocker-proxy.md) — embedded-browser proxy at /api/proxy strips frame/CSP headers; SSRF defenses (private-IP block + per-redirect re-validation) are mandatory.

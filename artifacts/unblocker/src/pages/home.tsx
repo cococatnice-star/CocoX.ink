@@ -28,22 +28,6 @@ export default function Home() {
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
 
-  // Scramble the visible URL with random characters on every load so the page
-  // doesn't sit at a fixed, filterable path. The SPA is served for any path
-  // (prod rewrites /* -> index.html, dev has history fallback), so refreshing
-  // the random URL still loads the app, then re-scrambles.
-  useEffect(() => {
-    const base = import.meta.env.BASE_URL || "/";
-    const root = base.endsWith("/") ? base : base + "/";
-    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-    const len = 8 + Math.floor(Math.random() * 6);
-    let rand = "";
-    for (let i = 0; i < len; i++) {
-      rand += chars[Math.floor(Math.random() * chars.length)];
-    }
-    window.history.replaceState(null, "", root + rand);
-  }, []);
-
   // Turn the (already-playing-but-muted) track audible. Idempotent.
   const unlockAudio = () => {
     if (unlockedRef.current) return;

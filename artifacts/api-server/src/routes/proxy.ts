@@ -140,23 +140,74 @@ function rewriteHtml(html: string, base: URL): string {
     },
   );
 
-  // Inject a script that routes JS-initiated navigations through the proxy too.
+  // Inject a script that routes JS-initiated navigations and data requests
+  // through the proxy too, so dynamic (XHR/fetch/SPA) traffic doesn't escape
+  // back to our own origin (which would 404) or get blocked by CORS.
   const injected = `<script>(function(){
     var P=${JSON.stringify(PROXY_PATH)};
     var BASE=${JSON.stringify(base.toString())};
     function abs(u){try{return new URL(u,BASE).toString();}catch(e){return null;}}
-    function px(u){var a=abs(u);return a?(P+"?url="+encodeURIComponent(a)):u;}
+    function isProxied(u){return typeof u==="string"&&u.indexOf(P+"?url=")===0;}
+    function looksHttp(u){return /^https?:/i.test(u)||u.charAt(0)==="/"||(typeof u==="string"&&!/^[a-z]+:/i.test(u));}
+    function px(u){
+      if(u==null)return u;
+      if(typeof u!=="string")return u;
+      if(isProxied(u))return u;
+      if(u.charAt(0)==="#"||/^(data|blob|javascript|mailto|tel):/i.test(u))return u;
+      var a=abs(u);return a?(P+"?url="+encodeURIComponent(a)):u;
+    }
+    // window.open -> open in same frame through proxy
     try{
       var _open=window.open;
       window.open=function(u){return _open.call(window,u?px(u):u,"_self");};
     }catch(e){}
+    // fetch
+    try{
+      var _fetch=window.fetch;
+      if(_fetch){
+        window.fetch=function(input,init){
+          try{
+            if(typeof input==="string"){input=px(input);}
+            else if(input&&input.url){input=new Request(px(input.url),input);}
+          }catch(e){}
+          return _fetch.call(this,input,init);
+        };
+      }
+    }catch(e){}
+    // XMLHttpRequest
+    try{
+      var _xopen=XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open=function(method,url){
+        try{if(typeof url==="string"&&looksHttp(url))url=px(url);}catch(e){}
+        return _xopen.apply(this,[method,url].concat([].slice.call(arguments,2)));
+      };
+    }catch(e){}
+    // history API: keep SPA route changes inside the proxy URL space
+    try{
+      function wrapHist(name){
+        var orig=history[name];
+        history[name]=function(state,title,url){
+          try{if(url!=null&&looksHttp(String(url)))url=px(String(url));}catch(e){}
+          return orig.call(this,state,title,url);
+        };
+      }
+      wrapHist("pushState");wrapHist("replaceState");
+    }catch(e){}
+    // location.assign / location.replace
+    try{
+      var _assign=window.location.assign.bind(window.location);
+      var _replace=window.location.replace.bind(window.location);
+      window.location.assign=function(u){return _assign(px(u));};
+      window.location.replace=function(u){return _replace(px(u));};
+    }catch(e){}
+    // anchor clicks
     document.addEventListener("click",function(e){
       var el=e.target;
       while(el&&el.tagName!=="A")el=el.parentElement;
       if(el&&el.getAttribute){
         var h=el.getAttribute("href")||"";
         if(h&&!h.startsWith("#")&&!h.startsWith("javascript:")&&el.target!=="_blank"){
-          if(h.indexOf(P)!==0){e.preventDefault();location.href=px(h);}
+          if(!isProxied(h)){e.preventDefault();location.href=px(h);}
         }
       }
     },true);

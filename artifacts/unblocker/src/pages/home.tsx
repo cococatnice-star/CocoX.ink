@@ -1,29 +1,18 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { Search, ArrowLeft, ArrowRight, RotateCw, Home as HomeIcon, X } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { RotateCw, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/OIP_1780362088576.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 
-const QUICK_LINKS = [
-  { name: "DuckDuckGo", domain: "duckduckgo.com" },
-  { name: "YouTube", domain: "youtube.com" },
-  { name: "Coolmath Games", domain: "coolmathgames.com" },
-  { name: "Slope Game", domain: "slope-game.com" },
-  { name: "1v1.LOL", domain: "1v1.lol" },
-  { name: "Poki", domain: "poki.com" },
-  { name: "Scratch", domain: "scratch.mit.edu" },
-  { name: "GitHub", domain: "github.com" },
-  { name: "Khan Academy", domain: "khanacademy.org" },
-  { name: "Unblocked Games 66", domain: "unblocked-games66.com" },
-];
+// kahoot.cc's working service-worker proxy browser ("kiwi"). Deep-linking to
+// /kiwi.html lands past the PIN gate (PIN 0000) straight on the browser.
+const KIWI_URL = "https://kahoot.cc/kiwi.html";
 
 export default function Home() {
   const [isOpen, setIsOpen] = useState(false);
-  const [currentUrl, setCurrentUrl] = useState("");
-  const [addressBar, setAddressBar] = useState("");
-  const [history, setHistory] = useState<string[]>([]);
-  const [historyIndex, setHistoryIndex] = useState(-1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadTimer = useRef<number | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
@@ -42,89 +31,35 @@ export default function Home() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const navigate = useCallback((url: string) => {
-    let fullUrl = url.trim();
-    if (!fullUrl) return;
-    if (!fullUrl.startsWith("http://") && !fullUrl.startsWith("https://")) {
-      if (fullUrl.includes(".") && !fullUrl.includes(" ")) {
-        fullUrl = "https://" + fullUrl;
-      } else {
-        fullUrl = `https://duckduckgo.com/?q=${encodeURIComponent(fullUrl)}`;
-      }
-    }
-    setCurrentUrl(fullUrl);
-    setAddressBar(fullUrl);
+  const armLoad = () => {
     setLoading(true);
-    setHistory((prev) => {
-      const newHist = prev.slice(0, historyIndex + 1);
-      newHist.push(fullUrl);
-      setHistoryIndex(newHist.length - 1);
-      return newHist;
-    });
-  }, [historyIndex]);
-
-  const goBack = () => {
-    if (historyIndex > 0) {
-      const newIndex = historyIndex - 1;
-      setHistoryIndex(newIndex);
-      const url = history[newIndex];
-      setCurrentUrl(url);
-      setAddressBar(url);
-      setLoading(true);
-    }
+    setLoadFailed(false);
+    if (loadTimer.current) window.clearTimeout(loadTimer.current);
+    loadTimer.current = window.setTimeout(() => {
+      setLoading(false);
+      setLoadFailed(true);
+    }, 20000);
   };
 
-  const goForward = () => {
-    if (historyIndex < history.length - 1) {
-      const newIndex = historyIndex + 1;
-      setHistoryIndex(newIndex);
-      const url = history[newIndex];
-      setCurrentUrl(url);
-      setAddressBar(url);
-      setLoading(true);
-    }
+  const handleLoaded = () => {
+    if (loadTimer.current) window.clearTimeout(loadTimer.current);
+    setLoading(false);
   };
 
-  const proxiedSrc = currentUrl
-    ? `/api/proxy?url=${encodeURIComponent(currentUrl)}`
-    : "";
+  // Reset spinner each time the panel opens so a reopen shows correct state.
+  useEffect(() => {
+    if (!isOpen) return;
+    armLoad();
+    return () => {
+      if (loadTimer.current) window.clearTimeout(loadTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   const refresh = () => {
-    if (iframeRef.current && currentUrl) {
-      setLoading(true);
-      iframeRef.current.src = proxiedSrc;
-    }
-  };
-
-  const goHome = () => {
-    setCurrentUrl("");
-    setAddressBar("");
-  };
-
-  const handleIframeLoad = () => {
-    setLoading(false);
-    if (!currentUrl) return;
-    try {
-      const win = iframeRef.current?.contentWindow;
-      if (!win) return;
-      const loc = win.location;
-      // Proxied pages load from our own origin at /api/proxy. If the iframe is
-      // on our origin but NOT at the proxy path, the site escaped the proxy
-      // (e.g. a direct location.href = "/foo" navigation). Re-route it.
-      if (
-        loc.origin === window.location.origin &&
-        !loc.pathname.startsWith("/api/proxy")
-      ) {
-        const lastOrigin = new URL(currentUrl).origin;
-        const intended = lastOrigin + loc.pathname + loc.search + loc.hash;
-        if (iframeRef.current) {
-          setLoading(true);
-          iframeRef.current.src = `/api/proxy?url=${encodeURIComponent(intended)}`;
-        }
-      }
-    } catch {
-      // Cross-origin access throws once a real external page is loaded — ignore.
-    }
+    if (!iframeRef.current) return;
+    armLoad();
+    iframeRef.current.src = KIWI_URL;
   };
 
   const openPasswordModal = () => {
@@ -145,11 +80,6 @@ export default function Home() {
       setPasswordInput("");
       setTimeout(() => passwordRef.current?.focus(), 50);
     }
-  };
-
-  const handleAddressSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    navigate(addressBar);
   };
 
   return (
@@ -250,54 +180,18 @@ export default function Home() {
           >
             {/* Top bar */}
             <div className="flex items-center gap-2 border-b border-border bg-card px-3 py-2 shrink-0">
-              {/* Brand + creator */}
               <span className="text-base font-extrabold text-primary mr-1 shrink-0">CocoX</span>
 
-              {/* Nav buttons */}
-              <button
-                onClick={goBack}
-                disabled={historyIndex <= 0}
-                className="p-1.5 rounded-lg hover:bg-accent disabled:opacity-30 transition-colors"
-                data-testid="btn-back"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-              <button
-                onClick={goForward}
-                disabled={historyIndex >= history.length - 1}
-                className="p-1.5 rounded-lg hover:bg-accent disabled:opacity-30 transition-colors"
-                data-testid="btn-forward"
-              >
-                <ArrowRight className="h-4 w-4" />
-              </button>
               <button
                 onClick={refresh}
-                disabled={!currentUrl}
-                className="p-1.5 rounded-lg hover:bg-accent disabled:opacity-30 transition-colors"
+                className="p-1.5 rounded-lg hover:bg-accent transition-colors"
                 data-testid="btn-refresh"
+                title="Reload"
               >
                 <RotateCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
               </button>
-              <button
-                onClick={goHome}
-                className="p-1.5 rounded-lg hover:bg-accent transition-colors"
-                data-testid="btn-home"
-              >
-                <HomeIcon className="h-4 w-4" />
-              </button>
 
-              {/* Address bar */}
-              <form onSubmit={handleAddressSubmit} className="flex-1 flex items-center relative">
-                <Search className="absolute left-3 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                <input
-                  type="text"
-                  value={addressBar}
-                  onChange={(e) => setAddressBar(e.target.value)}
-                  placeholder="Search or enter URL..."
-                  className="w-full rounded-full bg-muted pl-8 pr-4 py-1.5 text-sm outline-none focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground"
-                  data-testid="search-input"
-                />
-              </form>
+              <div className="flex-1" />
 
               {/* Creator badge */}
               <div className="flex items-center gap-2 ml-1 shrink-0">
@@ -323,63 +217,41 @@ export default function Home() {
               </button>
             </div>
 
-            {/* Content area */}
+            {/* Embedded kiwi proxy browser */}
             <div className="flex-1 overflow-hidden relative">
-              {/* Home screen — quick links grid */}
-              {!currentUrl && (
-                <div className="h-full overflow-y-auto p-6">
-                  <div className="mx-auto max-w-4xl">
-                    <p className="mb-6 text-center text-sm text-muted-foreground">
-                      Pick a site to open it right here — no new tab
-                    </p>
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                      {QUICK_LINKS.map((link) => (
-                        <button
-                          key={link.domain}
-                          onClick={() => navigate(`https://${link.domain}`)}
-                          data-testid={`quick-link-${link.domain}`}
-                          className="group flex flex-col items-center justify-center rounded-2xl bg-card p-6 transition-all hover:scale-105 hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
-                        >
-                          <img
-                            src={`https://www.google.com/s2/favicons?domain=${link.domain}&sz=64`}
-                            alt={link.name}
-                            className="mb-3 h-12 w-12 rounded-lg object-contain shadow-sm transition-transform group-hover:scale-110"
-                          />
-                          <span className="text-center text-sm font-medium text-card-foreground">
-                            {link.name}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                    <p className="mt-8 text-center text-xs text-muted-foreground/50">
-                      Press Shift+. or Esc to hide
-                    </p>
-                  </div>
+              <iframe
+                ref={iframeRef}
+                src={KIWI_URL}
+                className="h-full w-full border-0"
+                onLoad={handleLoaded}
+                onError={() => {
+                  if (loadTimer.current) window.clearTimeout(loadTimer.current);
+                  setLoading(false);
+                  setLoadFailed(true);
+                }}
+                data-testid="browser-iframe"
+                title="browser"
+                allow="fullscreen; autoplay; clipboard-write; gamepad"
+                allowFullScreen
+              />
+              {loading && !loadFailed && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background">
+                  <RotateCw className="h-8 w-8 animate-spin text-primary" />
                 </div>
               )}
-
-              {/* Embedded browser iframe */}
-              {currentUrl && (
-                <>
-                  <iframe
-                    ref={iframeRef}
-                    src={proxiedSrc}
-                    className="h-full w-full border-0"
-                    onLoad={handleIframeLoad}
-                    onError={() => setLoading(false)}
-                    data-testid="browser-iframe"
-                    title="browser"
-                    allow="fullscreen"
-                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"
-                  />
-                  {/* Blocked-site overlay */}
-                  {!loading && (
-                    <div
-                      id="blocked-hint"
-                      className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0"
-                    />
-                  )}
-                </>
+              {loadFailed && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background px-6 text-center">
+                  <p className="text-sm text-muted-foreground" data-testid="load-error">
+                    The browser couldn't load. The site may be blocked on this network.
+                  </p>
+                  <button
+                    onClick={refresh}
+                    className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 active:scale-95 transition-all"
+                    data-testid="btn-retry"
+                  >
+                    Try again
+                  </button>
+                </div>
               )}
             </div>
           </motion.div>

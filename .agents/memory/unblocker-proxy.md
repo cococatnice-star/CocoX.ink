@@ -39,6 +39,18 @@ server-side proxy in the api-server (`/api/proxy?url=<target>`).
 - Address-bar non-URL queries resolve to DuckDuckGo (`duckduckgo.com/?q=`), not
   Google — user preference.
 
+## CocoX delegates browsing to kahoot.cc's "kiwi" proxy
+- **Why:** our own `/api/proxy` (regex HTML rewriting) can't handle SPA/login
+  sites; kahoot.cc runs a real service-worker proxy that does. So the CocoX panel
+  embeds `https://kahoot.cc/kiwi.html` directly in an iframe instead.
+- **Constraints to respect:** (1) the embed is cross-origin, so our own UI cannot
+  drive its navigation — kiwi has its own search bar; don't try to reattach an
+  address bar/quick-links to it. (2) The iframe must NOT be sandboxed — a sandbox
+  blocks the proxy's service worker. (3) It depends on a third-party domain and an
+  undocumented deep-link past their PIN gate, so keep a load-timeout + retry
+  fallback; expect silent breakage if kahoot.cc changes routing/gate/CSP.
+- `/api/proxy` (all-methods, SSRF-hardened) is kept but no longer used by the UI.
+
 ## Accepted limitation
-- Heavy SPA/login sites (TikTok, YouTube, Instagram) still break — regex HTML
-  rewriting can't cover dynamic XHR/fetch/WebSocket. User accepted this.
+- Heavy SPA/login sites on our OWN regex proxy still break — that's why CocoX
+  delegates to kahoot.cc's kiwi proxy instead.

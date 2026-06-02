@@ -24,14 +24,27 @@ export default function Home() {
   const [showMelvin, setShowMelvin] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [muted, setMuted] = useState(false);
+  const unlockedRef = useRef(false);
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
 
+  // Turn the (already-playing-but-muted) track audible. Idempotent.
+  const unlockAudio = () => {
+    if (unlockedRef.current) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    unlockedRef.current = true;
+    audio.muted = false;
+    setMuted(false);
+    audio.play().catch(() => undefined);
+  };
+
   // Background music. Browsers block *audible* autoplay until the user
-  // interacts, but muted autoplay is allowed — so we start it muted right away
-  // (the track is already playing) and unmute on the very first interaction
-  // anywhere on the page. If that first interaction happens to be the music
-  // button, we swallow it so the click doesn't immediately toggle it back off.
+  // interacts, but muted autoplay is allowed — so the track starts immediately
+  // (silent) and we unmute on the first gesture anywhere on the page. We
+  // explicitly ignore gestures on the music button so it can manage itself
+  // (otherwise one click would both unmute via this listener and toggle off
+  // via the button, requiring a second click to actually hear it).
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -39,32 +52,27 @@ export default function Home() {
     audio.muted = true;
     audio.play().catch(() => undefined);
 
-    const unlock = (e: Event) => {
-      audio.muted = false;
-      setMuted(false);
-      audio.play().catch(() => undefined);
+    const onGesture = (e: Event) => {
       const target = e.target as HTMLElement | null;
-      if (
-        e.type === "click" &&
-        target?.closest?.('[data-testid="btn-toggle-music"]')
-      ) {
-        e.stopPropagation();
-        e.preventDefault();
-      }
-      cleanup();
+      if (target?.closest?.('[data-testid="btn-toggle-music"]')) return;
+      unlockAudio();
     };
-    const cleanup = () => {
-      document.removeEventListener("click", unlock, true);
-      document.removeEventListener("keydown", unlock, true);
-      document.removeEventListener("touchstart", unlock, true);
+    document.addEventListener("pointerdown", onGesture);
+    document.addEventListener("keydown", onGesture);
+    document.addEventListener("touchstart", onGesture);
+    return () => {
+      document.removeEventListener("pointerdown", onGesture);
+      document.removeEventListener("keydown", onGesture);
+      document.removeEventListener("touchstart", onGesture);
     };
-    document.addEventListener("click", unlock, true);
-    document.addEventListener("keydown", unlock, true);
-    document.addEventListener("touchstart", unlock, true);
-    return cleanup;
   }, []);
 
   const toggleMute = () => {
+    // First press just turns the music on (no audible playback yet).
+    if (!unlockedRef.current) {
+      unlockAudio();
+      return;
+    }
     const audio = audioRef.current;
     if (!audio) return;
     const next = !audio.muted;

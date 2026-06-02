@@ -4,32 +4,39 @@ import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/OIP_1780362088576.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 import bgMusic from "@assets/ytmp3free.cc_mild-high-club-homage-instrumental-slowed-brhomyz_1780366743576.mp3";
+import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 
 // Proxy "engines".
 //
-// "self" is our OWN server-side proxy (/api/proxy on this same domain). All
-// traffic flows through this app's domain, so the school filter only ever sees
-// our domain — not the destination site. This is the only engine that routes
-// through our domain; the rest are third-party hosted proxies on their own
-// domains (which a school filter can independently block). kahoot.cc/kiwi
-// deep-links past its PIN gate (PIN 0000).
+// "uv" (CocoX) is our OWN self-hosted Ultraviolet proxy: a service worker +
+// Bare server, all on this same domain (/api/uv, /api/bare). It rewrites deep
+// JS and carries cookies, so heavy SPAs like YouTube work. "self" (CocoX Lite)
+// is our lighter server-side regex proxy (/api/proxy) — a fallback for simple
+// pages. Both route through our domain, so the school filter only ever sees
+// our domain. The rest are third-party hosted proxies on their own domains
+// (which a school filter can independently block). kahoot.cc/kiwi deep-links
+// past its PIN gate (PIN 0000).
 type Engine = {
   id: string;
   label: string;
-  kind: "self" | "external";
+  kind: "uv" | "self" | "external";
   url?: string;
 };
 const ENGINES: Engine[] = [
-  { id: "self", label: "CocoX", kind: "self" },
+  { id: "uv", label: "CocoX", kind: "uv" },
+  { id: "self", label: "CocoX Lite", kind: "self" },
   { id: "kiwi", label: "Kiwi", kind: "external", url: "https://kahoot.cc/kiwi.html" },
   { id: "croxy", label: "Croxy", kind: "external", url: "https://www.croxyproxy.com" },
   { id: "invisi", label: "Invisi", kind: "external", url: "https://invisiproxy.com" },
-  { id: "uv", label: "UV", kind: "external", url: "https://ultravioletproxy.com" },
 ];
 
-// Turn what the user typed into a proxied URL. Full URLs and bare domains go
-// straight through; anything else becomes a DuckDuckGo (html, proxy-friendly)
-// search. Routed through our own /api/proxy on this origin.
+// True for the engines we host that drive their iframe from the address bar.
+const isBrowserEngine = (e: Engine): boolean =>
+  e.kind === "uv" || e.kind === "self";
+
+// Turn what the user typed into a proxied URL for the lite regex engine. Full
+// URLs and bare domains go straight through; anything else becomes a DuckDuckGo
+// (html, proxy-friendly) search. Routed through our own /api/proxy.
 const toProxied = (input: string): string => {
   const v = input.trim();
   if (!v) return "";
@@ -59,10 +66,10 @@ export default function Home() {
   const [address, setAddress] = useState("");
   const [selfSrc, setSelfSrc] = useState("");
 
-  // What the iframe should currently show. The self engine drives its src from
-  // the address bar; external engines use their fixed URL.
-  const currentSrc = engine.kind === "self" ? selfSrc : engine.url ?? "";
-  const showStartHint = engine.kind === "self" && !selfSrc;
+  // What the iframe should currently show. Our own engines (uv/self) drive
+  // their src from the address bar; external engines use their fixed URL.
+  const currentSrc = isBrowserEngine(engine) ? selfSrc : engine.url ?? "";
+  const showStartHint = isBrowserEngine(engine) && !selfSrc;
   const unlockedRef = useRef(false);
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
@@ -179,7 +186,7 @@ export default function Home() {
   // Skip arming when the self engine has nothing to load yet (start hint shown).
   useEffect(() => {
     if (!isOpen) return;
-    if (engine.kind === "self" && !selfSrc) {
+    if (isBrowserEngine(engine) && !selfSrc) {
       setLoading(false);
       setLoadFailed(false);
       return;
@@ -197,12 +204,15 @@ export default function Home() {
     iframeRef.current.src = currentSrc;
   };
 
-  // Switch proxy engine. External engines load immediately via their fixed URL;
-  // the self engine waits for an address (unless one was already entered).
+  // Switch proxy engine. External engines load immediately via their fixed URL.
+  // Our own engines (uv/self) encode URLs differently, so switching between
+  // them clears the current page and shows the start hint until a new address
+  // is entered.
   const changeEngine = (id: string) => {
     const next = ENGINES.find((e) => e.id === id);
     if (!next || next.id === engine.id) return;
-    if (next.kind === "external" || (next.kind === "self" && selfSrc)) {
+    if (isBrowserEngine(next)) setSelfSrc("");
+    if (next.kind === "external") {
       armLoad();
     } else {
       if (loadTimer.current) window.clearTimeout(loadTimer.current);
@@ -212,18 +222,33 @@ export default function Home() {
     setEngine(next);
   };
 
-  // Navigate the self engine to whatever is in the address bar. Re-submitting
+  // Navigate our own engine to whatever is in the address bar. Re-submitting
   // the same destination won't change the iframe src (so no load event fires) —
   // treat that as a manual reload instead, which forces the iframe to reload.
-  const submitAddress = () => {
-    const proxied = toProxied(address);
-    if (!proxied) return;
-    if (proxied === selfSrc) {
+  // The UV engine needs its service worker + bare transport ready first.
+  const submitAddress = async () => {
+    if (!address.trim()) return;
+    armLoad();
+    let nextSrc: string;
+    if (engine.kind === "uv") {
+      try {
+        await ensureUvReady();
+        nextSrc = encodeUvUrl(toTarget(address));
+      } catch {
+        if (loadTimer.current) window.clearTimeout(loadTimer.current);
+        setLoading(false);
+        setLoadFailed(true);
+        return;
+      }
+    } else {
+      nextSrc = toProxied(address);
+      if (!nextSrc) return;
+    }
+    if (nextSrc === selfSrc) {
       refresh();
       return;
     }
-    armLoad();
-    setSelfSrc(proxied);
+    setSelfSrc(nextSrc);
   };
 
   const openPasswordModal = () => {
@@ -508,11 +533,11 @@ export default function Home() {
                 ))}
               </select>
 
-              {engine.kind === "self" ? (
+              {isBrowserEngine(engine) ? (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    submitAddress();
+                    void submitAddress();
                   }}
                   className="flex-1 flex items-center gap-1 min-w-0"
                 >

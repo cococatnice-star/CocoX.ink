@@ -3,12 +3,60 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
-import { rm } from "node:fs/promises";
+import { rm, cp, writeFile } from "node:fs/promises";
 
 // Plugins (e.g. 'esbuild-plugin-pino') may use `require` to resolve dependencies
 globalThis.require = createRequire(import.meta.url);
+const require = globalThis.require;
 
 const artifactDir = path.dirname(fileURLToPath(import.meta.url));
+
+// Ultraviolet (self-hosted proxy engine) ships browser-side assets that must be
+// served as static files. esbuild bundles only the server, so copy these dist
+// dirs into our own dist/ where the running server can serve them under /api/*.
+async function copyProxyEngineAssets(distDir) {
+  const { uvPath } = require("@titaniumnetwork-dev/ultraviolet");
+  const { baremuxPath } = require("@mercuryworkshop/bare-mux/node");
+  const { bareModulePath } = require("@mercuryworkshop/bare-as-module3");
+
+  const uvDest = path.join(distDir, "uv");
+  await cp(uvPath, uvDest, { recursive: true });
+  await cp(baremuxPath, path.join(distDir, "baremux"), { recursive: true });
+  await cp(bareModulePath, path.join(distDir, "baremod"), { recursive: true });
+
+  // Our UV config points every asset path under /api/uv/ and proxied content
+  // under /api/uv/service/ (kept inside the SW script's own path so no special
+  // Service-Worker-Allowed header is required for the scope to be granted).
+  const uvConfig = `/*global Ultraviolet*/
+self.__uv$config = {
+    prefix: "/api/uv/service/",
+    encodeUrl: Ultraviolet.codec.xor.encode,
+    decodeUrl: Ultraviolet.codec.xor.decode,
+    handler: "/api/uv/uv.handler.js",
+    client: "/api/uv/uv.client.js",
+    bundle: "/api/uv/uv.bundle.js",
+    config: "/api/uv/uv.config.js",
+    sw: "/api/uv/uv.sw.js",
+};
+`;
+  await writeFile(path.join(uvDest, "uv.config.js"), uvConfig);
+
+  // The shipped uv.sw.js only defines the UVServiceWorker class; the actual
+  // service worker must import the bundle/config/sw and wire the fetch handler.
+  const swJs = `importScripts("/api/uv/uv.bundle.js");
+importScripts("/api/uv/uv.config.js");
+importScripts("/api/uv/uv.sw.js");
+const uv = new UVServiceWorker();
+async function handleRequest(event) {
+  if (uv.route(event)) return await uv.fetch(event);
+  return await fetch(event.request);
+}
+self.addEventListener("fetch", (event) => {
+  event.respondWith(handleRequest(event));
+});
+`;
+  await writeFile(path.join(uvDest, "sw.js"), swJs);
+}
 
 async function buildAll() {
   const distDir = path.resolve(artifactDir, "dist");
@@ -118,6 +166,8 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     `,
     },
   });
+
+  await copyProxyEngineAssets(distDir);
 }
 
 buildAll().catch((err) => {

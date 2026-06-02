@@ -5,6 +5,7 @@ import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 import unblockVideo from "@assets/videoplayback_(5)_1780432944909.mp4";
 import bypassVideo from "@assets/bypass_justin_video.mp4";
+import melvinVideo from "@assets/snaptik_7607804225061506324_v3_1780440152130.mp4";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 
 // Proxy "engines".
@@ -66,6 +67,8 @@ export default function Home() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [showBypass, setShowBypass] = useState(false);
   const bypassVideoRef = useRef<HTMLVideoElement>(null);
+  const [showMelvinVid, setShowMelvinVid] = useState(false);
+  const melvinVideoRef = useRef<HTMLVideoElement>(null);
   const [engine, setEngine] = useState<Engine>(ENGINES[0]);
   const [address, setAddress] = useState("");
   const [selfSrc, setSelfSrc] = useState("");
@@ -95,6 +98,15 @@ export default function Home() {
     v.play().catch(() => undefined);
   }, [showBypass]);
 
+  // Play the melvin video from the start whenever it's shown (Shift+<).
+  useEffect(() => {
+    if (!showMelvinVid) return;
+    const v = melvinVideoRef.current;
+    if (!v) return;
+    v.currentTime = 0;
+    v.play().catch(() => undefined);
+  }, [showMelvinVid]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === ":" && e.shiftKey) {
@@ -110,12 +122,16 @@ export default function Home() {
       } else if (e.key === "?" && e.shiftKey) {
         // Shift+? plays the bypass video full screen.
         setShowBypass(true);
+      } else if (e.key === "<" && e.shiftKey) {
+        // Shift+< plays the melvin video full screen.
+        setShowMelvinVid(true);
       } else if (e.key === "Escape") {
         setShowConfirm(false);
         setShowLagNotice(false);
         setShowMelvin(false);
         setShowVideo(false);
         setShowBypass(false);
+        setShowMelvinVid(false);
         setIsOpen(false);
       }
     };
@@ -312,6 +328,36 @@ export default function Home() {
               data-testid="bypass-caption"
             >
               Melvin btw Your not getting the website Bypass By Justin
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Melvin video — toggled with Shift+< */}
+      <AnimatePresence>
+        {showMelvinVid && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black"
+            onClick={() => setShowMelvinVid(false)}
+            data-testid="melvin-overlay"
+          >
+            <video
+              ref={melvinVideoRef}
+              src={melvinVideo}
+              className="max-h-full max-w-full"
+              autoPlay
+              playsInline
+              onEnded={() => setShowMelvinVid(false)}
+              data-testid="melvin-video"
+            />
+            <p
+              className="pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 px-6 text-center text-2xl font-bold text-orange-500 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-3xl"
+              data-testid="melvin-caption"
+            >
+              Melvin this is you
             </p>
           </motion.div>
         )}

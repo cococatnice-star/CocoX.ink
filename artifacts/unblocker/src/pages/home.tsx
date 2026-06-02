@@ -122,6 +122,16 @@ export default function Home() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const openUrl = (url: string) => {
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
@@ -131,15 +141,11 @@ export default function Home() {
       !searchQuery.includes(" ") &&
       !searchQuery.startsWith("http")
     ) {
-      window.open(`https://${searchQuery}`, "_blank", "noopener,noreferrer");
+      openUrl(`https://${searchQuery}`);
     } else if (searchQuery.startsWith("http")) {
-      window.open(searchQuery, "_blank", "noopener,noreferrer");
+      openUrl(searchQuery);
     } else {
-      window.open(
-        `https://www.google.com/search?q=${encodeURIComponent(searchQuery)}`,
-        "_blank",
-        "noopener,noreferrer"
-      );
+      openUrl(`https://www.google.com/search?q=${encodeURIComponent(searchQuery)}`);
     }
   };
 
@@ -211,13 +217,11 @@ export default function Home() {
               {/* Quick Links Grid */}
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 flex-1 content-start">
                 {QUICK_LINKS.map((link) => (
-                  <a
+                  <button
                     key={link.domain}
-                    href={`https://${link.domain}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    onClick={() => openUrl(`https://${link.domain}`)}
                     data-testid={`quick-link-${link.domain}`}
-                    className="group flex flex-col items-center justify-center rounded-2xl bg-card p-6 transition-all hover:scale-105 hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="group flex flex-col items-center justify-center rounded-2xl bg-card p-6 transition-all hover:scale-105 hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
                   >
                     <img
                       src={`https://www.google.com/s2/favicons?domain=${link.domain}&sz=64`}
@@ -227,7 +231,7 @@ export default function Home() {
                     <span className="text-center text-sm font-medium text-card-foreground">
                       {link.name}
                     </span>
-                  </a>
+                  </button>
                 ))}
               </div>
 

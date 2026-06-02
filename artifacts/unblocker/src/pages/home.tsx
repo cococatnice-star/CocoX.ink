@@ -27,35 +27,49 @@ export default function Home() {
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
 
-  // Try to autoplay background music on load; if the browser blocks autoplay,
-  // start it on the first user interaction.
+  // Background music. Browsers block *audible* autoplay until the user
+  // interacts, but muted autoplay is allowed — so we start it muted right away
+  // (the track is already playing) and unmute on the very first interaction
+  // anywhere on the page. If that first interaction happens to be the music
+  // button, we swallow it so the click doesn't immediately toggle it back off.
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
     audio.volume = 0.4;
-    const tryPlay = () => {
+    audio.muted = true;
+    audio.play().catch(() => undefined);
+
+    const unlock = (e: Event) => {
+      audio.muted = false;
+      setMuted(false);
       audio.play().catch(() => undefined);
+      const target = e.target as HTMLElement | null;
+      if (
+        e.type === "click" &&
+        target?.closest?.('[data-testid="btn-toggle-music"]')
+      ) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+      cleanup();
     };
-    tryPlay();
-    const onInteract = () => {
-      tryPlay();
-      window.removeEventListener("pointerdown", onInteract);
-      window.removeEventListener("keydown", onInteract);
+    const cleanup = () => {
+      document.removeEventListener("click", unlock, true);
+      document.removeEventListener("keydown", unlock, true);
+      document.removeEventListener("touchstart", unlock, true);
     };
-    window.addEventListener("pointerdown", onInteract);
-    window.addEventListener("keydown", onInteract);
-    return () => {
-      window.removeEventListener("pointerdown", onInteract);
-      window.removeEventListener("keydown", onInteract);
-    };
+    document.addEventListener("click", unlock, true);
+    document.addEventListener("keydown", unlock, true);
+    document.addEventListener("touchstart", unlock, true);
+    return cleanup;
   }, []);
 
   const toggleMute = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    const next = !muted;
-    setMuted(next);
+    const next = !audio.muted;
     audio.muted = next;
+    setMuted(next);
     if (!next && audio.paused) audio.play().catch(() => undefined);
   };
 

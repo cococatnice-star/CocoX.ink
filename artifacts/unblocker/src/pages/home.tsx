@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { RotateCw, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
-import catImage from "@assets/OIP_1780362088576.png";
+import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 import unblockVideo from "@assets/videoplayback_(5)_1780432944909.mp4";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
@@ -534,13 +534,12 @@ export default function Home() {
               <div className="flex items-center gap-2 ml-1 shrink-0">
                 <img
                   src={catImage}
-                  alt="Joshua Melvin"
+                  alt="cocox.wtf"
                   className="h-7 w-7 rounded-full object-cover border border-primary"
                   data-testid="creator-image"
                 />
                 <span className="text-xs text-muted-foreground hidden sm:block">
-                  <span className="font-medium text-foreground">Joshua Melvin</span>
-                  <span className="block opacity-50 italic text-[10px]">Does not believe me</span>
+                  <span className="font-medium text-foreground">cocox.wtf</span>
                 </span>
               </div>
 

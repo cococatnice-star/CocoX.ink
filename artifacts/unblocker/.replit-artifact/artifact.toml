@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Unblocker"
+version = "1.0.0"
+id = "artifacts/unblocker"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21549
+
+[services.development]
+run = "pnpm --filter @workspace/unblocker run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/unblocker", "run", "build" ]
+publicDir = "artifacts/unblocker/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21549"
+BASE_PATH = "/"

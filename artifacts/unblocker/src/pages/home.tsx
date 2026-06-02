@@ -5,9 +5,17 @@ import catImage from "@assets/OIP_1780362088576.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 import bgMusic from "@assets/ytmp3free.cc_mild-high-club-homage-instrumental-slowed-brhomyz_1780366743576.mp3";
 
-// kahoot.cc's working service-worker proxy browser ("kiwi"). Deep-linking to
-// /kiwi.html lands past the PIN gate (PIN 0000) straight on the browser.
-const KIWI_URL = "https://kahoot.cc/kiwi.html";
+// Selectable proxy "engines". Hosted proxies get blocked or go down often, so
+// the panel lets the user switch between several. If one is blocked on the
+// school network, they can try the next. kahoot.cc/kiwi deep-links past its PIN
+// gate (PIN 0000) straight onto the browser.
+type Engine = { id: string; label: string; url: string };
+const ENGINES: Engine[] = [
+  { id: "kiwi", label: "CocoX", url: "https://kahoot.cc/kiwi.html" },
+  { id: "croxy", label: "Croxy", url: "https://www.croxyproxy.com" },
+  { id: "invisi", label: "Invisi", url: "https://invisiproxy.com" },
+  { id: "uv", label: "UV", url: "https://ultravioletproxy.com" },
+];
 
 export default function Home() {
   const [isOpen, setIsOpen] = useState(false);
@@ -24,6 +32,7 @@ export default function Home() {
   const [showMelvin, setShowMelvin] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [muted, setMuted] = useState(false);
+  const [engine, setEngine] = useState<Engine>(ENGINES[0]);
   const unlockedRef = useRef(false);
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
@@ -133,6 +142,7 @@ export default function Home() {
   const handleLoaded = () => {
     if (loadTimer.current) window.clearTimeout(loadTimer.current);
     setLoading(false);
+    setLoadFailed(false);
   };
 
   // Reset spinner each time the panel opens so a reopen shows correct state.
@@ -148,7 +158,16 @@ export default function Home() {
   const refresh = () => {
     if (!iframeRef.current) return;
     armLoad();
-    iframeRef.current.src = KIWI_URL;
+    iframeRef.current.src = engine.url;
+  };
+
+  // Switch proxy engine: reset the spinner and let the iframe reload via the
+  // bound src. No-op if the same engine is picked.
+  const changeEngine = (id: string) => {
+    const next = ENGINES.find((e) => e.id === id);
+    if (!next || next.id === engine.id) return;
+    armLoad();
+    setEngine(next);
   };
 
   const openPasswordModal = () => {
@@ -419,6 +438,20 @@ export default function Home() {
                 <RotateCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
               </button>
 
+              <select
+                value={engine.id}
+                onChange={(e) => changeEngine(e.target.value)}
+                className="rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground outline-none focus:border-primary cursor-pointer"
+                title="Switch proxy engine if one is blocked"
+                data-testid="select-engine"
+              >
+                {ENGINES.map((eng) => (
+                  <option key={eng.id} value={eng.id}>
+                    {eng.label}
+                  </option>
+                ))}
+              </select>
+
               <div className="flex-1" />
 
               {/* Creator badge */}
@@ -449,7 +482,7 @@ export default function Home() {
             <div className="flex-1 overflow-hidden relative">
               <iframe
                 ref={iframeRef}
-                src={KIWI_URL}
+                src={engine.url}
                 className="h-full w-full border-0"
                 onLoad={handleLoaded}
                 onError={() => {

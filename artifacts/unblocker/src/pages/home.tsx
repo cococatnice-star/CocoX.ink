@@ -28,6 +28,25 @@ export default function Home() {
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
 
+  // Cosmetic path scramble: rewrite the path after the domain to a random
+  // string on load (e.g. /yhedfgbuyhu3) so the URL looks different each visit.
+  // NOTE: browsers forbid JS from changing the domain itself (the .wtf part) —
+  // only the path/query/hash can be touched. Uses replaceState so it doesn't
+  // trigger a navigation or reload.
+  useEffect(() => {
+    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const len = 9 + Math.floor(Math.random() * 6); // 9–14 chars
+    let slug = "";
+    for (let i = 0; i < len; i++) {
+      slug += chars[Math.floor(Math.random() * chars.length)];
+    }
+    try {
+      window.history.replaceState(null, "", `/${slug}`);
+    } catch {
+      /* no-op */
+    }
+  }, []);
+
   // Turn the (already-playing-but-muted) track audible. Idempotent.
   const unlockAudio = () => {
     if (unlockedRef.current) return;

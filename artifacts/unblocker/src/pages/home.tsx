@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Search, ArrowLeft, ArrowRight, RotateCw, Home as HomeIcon, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/OIP_1780362088576.png";
+import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
 
 const QUICK_LINKS = [
   { name: "Google", domain: "google.com" },
@@ -15,75 +16,6 @@ const QUICK_LINKS = [
   { name: "Khan Academy", domain: "khanacademy.org" },
   { name: "Unblocked Games 66", domain: "unblocked-games66.com" },
 ];
-
-function PadlockIcon() {
-  return (
-    <svg
-      width="160"
-      height="190"
-      viewBox="0 0 160 190"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className="drop-shadow-2xl"
-    >
-      <defs>
-        <linearGradient id="archGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#c8c8c8" />
-          <stop offset="50%" stopColor="#e8e8e8" />
-          <stop offset="100%" stopColor="#a0a0a0" />
-        </linearGradient>
-        <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#2dd4ea" />
-          <stop offset="60%" stopColor="#1ab4d0" />
-          <stop offset="100%" stopColor="#0e8fa8" />
-        </linearGradient>
-        <linearGradient id="shieldGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#5ee8ff" />
-          <stop offset="100%" stopColor="#0fa8c8" />
-        </linearGradient>
-        <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="6" stdDeviation="8" floodColor="#000" floodOpacity="0.4" />
-        </filter>
-        <filter id="glow">
-          <feGaussianBlur stdDeviation="3" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      <path
-        d="M32 92 L32 52 Q32 10 80 10 Q128 10 128 52 L128 92"
-        stroke="url(#archGrad)"
-        strokeWidth="22"
-        strokeLinecap="round"
-        fill="none"
-        filter="url(#shadow)"
-      />
-      <rect x="14" y="86" width="132" height="98" rx="14" fill="url(#bodyGrad)" filter="url(#shadow)" />
-      <rect x="14" y="86" width="132" height="20" rx="14" fill="#3de4ff" opacity="0.3" />
-      <path
-        d="M80 104 L62 114 L62 132 Q62 148 80 156 Q98 148 98 132 L98 114 Z"
-        fill="url(#shieldGrad)"
-        filter="url(#glow)"
-      />
-      <path
-        d="M80 110 L67 118 L67 132 Q67 144 80 151 Q93 144 93 132 L93 118 Z"
-        fill="#1ab4d0"
-        opacity="0.5"
-      />
-      <path
-        d="M71 130 L77 136 L90 122"
-        stroke="white"
-        strokeWidth="3.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-      <ellipse cx="80" cy="190" rx="52" ry="8" fill="#000" opacity="0.25" />
-    </svg>
-  );
-}
 
 export default function Home() {
   const [isOpen, setIsOpen] = useState(false);
@@ -198,19 +130,18 @@ export default function Home() {
     <div className="relative min-h-screen w-full overflow-hidden bg-[#4a4a4a]">
       {/* Disguise View */}
       <div
-        className="flex min-h-screen flex-col items-center justify-center gap-2 p-4"
+        className="relative flex min-h-screen flex-col items-center justify-center"
         data-testid="disguise-page"
       >
-        <h1 className="text-4xl font-bold tracking-tight text-[#29b6d8]">
-          Restricted
-        </h1>
-        <p className="mb-8 text-[#cccccc] text-base">
-          This website has been blocked by your administrator.
-        </p>
-        <PadlockIcon />
+        <img
+          src={blockedImage}
+          alt="Restricted"
+          className="absolute inset-0 h-full w-full object-cover"
+          data-testid="disguise-image"
+        />
         <button
           onClick={openPasswordModal}
-          className="mt-10 text-xs text-[#888888] underline underline-offset-2 hover:text-[#aaaaaa] transition-colors"
+          className="absolute bottom-[18%] left-1/2 -translate-x-1/2 text-xs text-[#888888] underline underline-offset-2 hover:text-[#aaaaaa] transition-colors"
           data-testid="btn-request-access"
         >
           Request Access

@@ -415,7 +415,7 @@ export default function Home() {
       {/* Live announcement banner — broadcast by the owner, shown to everyone */}
       {announcement && announcement.trim() && (
         <div
-          className="fixed top-0 left-0 right-0 z-40 flex items-center justify-center gap-2 bg-[#29b6d8] px-4 py-2 text-center text-sm font-semibold text-white shadow-lg"
+          className="fixed top-0 left-0 right-0 z-40 flex items-center justify-center gap-2 bg-[#f97316] px-4 py-2 text-center text-sm font-semibold text-white shadow-lg"
           data-testid="announcement-banner"
         >
           <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-white" />
@@ -429,7 +429,7 @@ export default function Home() {
           className="fixed inset-0 z-[45] flex flex-col items-center justify-center gap-4 bg-[#0f1117] px-6 text-center"
           data-testid="update-overlay"
         >
-          <RotateCw className="h-10 w-10 animate-spin text-[#29b6d8]" />
+          <RotateCw className="h-10 w-10 animate-spin text-[#f97316]" />
           <h1 className="text-2xl font-extrabold text-white">
             We are Updating Right Now
           </h1>
@@ -631,7 +631,7 @@ export default function Home() {
               transition={{ type: "spring", damping: 20, stiffness: 260 }}
               className="w-full max-w-xs rounded-2xl bg-[#1a1d24] border border-[#2a2d34] p-6 flex flex-col gap-4 shadow-2xl"
             >
-              <p className="text-center text-sm font-semibold text-[#29b6d8]">
+              <p className="text-center text-sm font-semibold text-[#f97316]">
                 Enter Access Code
               </p>
               <input
@@ -650,7 +650,7 @@ export default function Home() {
                   }
                 }}
                 placeholder="Password"
-                className="rounded-lg border border-[#2a2d34] bg-[#0f1117] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#29b6d8] transition-colors"
+                className="rounded-lg border border-[#2a2d34] bg-[#0f1117] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#f97316] transition-colors"
                 data-testid="password-input"
                 autoComplete="off"
               />
@@ -661,7 +661,7 @@ export default function Home() {
               )}
               <button
                 onClick={submitPassword}
-                className="rounded-lg bg-[#29b6d8] py-3 text-sm font-semibold text-white hover:bg-[#1fa3c4] active:scale-95 transition-all"
+                className="rounded-lg bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all"
                 data-testid="btn-submit-password"
               >
                 Unlock
@@ -703,7 +703,7 @@ export default function Home() {
                     setShowConfirm(false);
                     setShowLagNotice(true);
                   }}
-                  className="flex-1 rounded-lg bg-[#29b6d8] py-3 text-sm font-semibold text-white hover:bg-[#1fa3c4] active:scale-95 transition-all"
+                  className="flex-1 rounded-lg bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all"
                   data-testid="btn-confirm-yes"
                 >
                   Yes
@@ -749,7 +749,7 @@ export default function Home() {
                   setShowLagNotice(false);
                   setShowMelvin(true);
                 }}
-                className="rounded-lg bg-[#29b6d8] py-3 text-sm font-semibold text-white hover:bg-[#1fa3c4] active:scale-95 transition-all"
+                className="rounded-lg bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all"
                 data-testid="btn-lag-ok"
               >
                 OK
@@ -793,7 +793,7 @@ export default function Home() {
                     setIsOpen(true);
                   }
                 }}
-                className="rounded-lg bg-[#29b6d8] py-3 text-sm font-semibold text-white hover:bg-[#1fa3c4] active:scale-95 transition-all"
+                className="rounded-lg bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all"
                 data-testid="btn-melvin-ok"
               >
                 OK

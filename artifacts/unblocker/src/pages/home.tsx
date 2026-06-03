@@ -64,6 +64,13 @@ export default function Home() {
   const [passwordInput, setPasswordInput] = useState("");
   const [passwordError, setPasswordError] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
+  // Login screen: "login" (enter your PIN) vs "create" (name + chosen PIN).
+  const [authMode, setAuthMode] = useState<"login" | "create">("login");
+  const [newName, setNewName] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [welcomeMsg, setWelcomeMsg] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showLagNotice, setShowLagNotice] = useState(false);
   const [showMelvin, setShowMelvin] = useState(false);
@@ -487,26 +494,92 @@ export default function Home() {
     }
   };
 
+  // Per-device accounts (name + PIN) stored in localStorage. The real "secret"
+  // gate is still the Shift+@ keystroke — accounts are just personalization.
+  type Account = { name: string; pin: string };
+  const loadAccounts = (): Account[] => {
+    try {
+      const raw = localStorage.getItem("cocox_accounts");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? (parsed as Account[]) : [];
+    } catch {
+      return [];
+    }
+  };
+  const saveAccounts = (accounts: Account[]) => {
+    localStorage.setItem("cocox_accounts", JSON.stringify(accounts));
+  };
+
+  // Greet the user briefly, then open the panel and reset the login form.
+  const enterAsUser = (greeting: string) => {
+    setWelcomeMsg(greeting);
+    setPasswordError(false);
+    setCreateError(null);
+    window.setTimeout(() => {
+      setShowPasswordModal(false);
+      setWelcomeMsg(null);
+      setPasswordInput("");
+      setNewName("");
+      setNewPin("");
+      setAuthMode("login");
+      setIsOpen(true);
+    }, 1300);
+  };
+
   const openPasswordModal = () => {
     setPasswordInput("");
+    setNewName("");
+    setNewPin("");
     setPasswordError(false);
+    setCreateError(null);
+    setWelcomeMsg(null);
+    setAuthMode("login");
     setShowPasswordModal(true);
     setTimeout(() => passwordRef.current?.focus(), 50);
   };
 
-  const submitPassword = () => {
-    if (passwordInput === "CocoXontop") {
-      setShowPasswordModal(false);
-      setPasswordInput("");
-      setPasswordError(false);
+  const submitLogin = () => {
+    const pin = passwordInput.trim();
+    if (!pin) return;
+    // The owner PIN unlocks owner mode (and works on a fresh browser).
+    if (pin === "CocoXontop") {
       setIsOwner(true);
       localStorage.setItem("cocox_owner", "1");
-      setIsOpen(true);
+      enterAsUser("Welcome back, Owner");
+      return;
+    }
+    const account = loadAccounts().find((a) => a.pin === pin);
+    if (account) {
+      enterAsUser(`Welcome back, ${account.name}`);
     } else {
       setPasswordError(true);
       setPasswordInput("");
       setTimeout(() => passwordRef.current?.focus(), 50);
     }
+  };
+
+  const submitCreate = () => {
+    const name = newName.trim();
+    const pin = newPin.trim();
+    if (!name) {
+      setCreateError("Enter a name.");
+      return;
+    }
+    if (!pin) {
+      setCreateError("Choose a PIN.");
+      return;
+    }
+    if (pin === "CocoXontop") {
+      setCreateError("That PIN is reserved. Pick another.");
+      return;
+    }
+    const accounts = loadAccounts();
+    if (accounts.some((a) => a.pin === pin)) {
+      setCreateError("That PIN is taken. Pick another.");
+      return;
+    }
+    saveAccounts([...accounts, { name, pin }]);
+    enterAsUser(`Welcome, ${name}!`);
   };
 
   return (
@@ -732,41 +805,127 @@ export default function Home() {
               transition={{ type: "spring", damping: 20, stiffness: 260 }}
               className="w-full max-w-xs rounded-2xl bg-[#1a1d24] border border-[#2a2d34] p-6 flex flex-col gap-4 shadow-2xl"
             >
-              <p className="text-center text-sm font-semibold text-[#f97316]">
-                Enter Access Code
-              </p>
-              <input
-                ref={passwordRef}
-                type="password"
-                value={passwordInput}
-                onChange={(e) => {
-                  setPasswordInput(e.target.value);
-                  setPasswordError(false);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") submitPassword();
-                  if (e.key === "Escape") {
-                    setShowPasswordModal(false);
-                    setPasswordError(false);
-                  }
-                }}
-                placeholder="Password"
-                className="rounded-lg border border-[#2a2d34] bg-[#0f1117] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#f97316] transition-colors"
-                data-testid="password-input"
-                autoComplete="off"
-              />
-              {passwordError && (
-                <p className="text-center text-xs text-red-400" data-testid="password-error">
-                  Incorrect password. Try again.
+              {welcomeMsg ? (
+                <p
+                  className="py-4 text-center text-base font-bold text-[#f97316]"
+                  data-testid="welcome-message"
+                >
+                  {welcomeMsg}
                 </p>
+              ) : authMode === "login" ? (
+                <>
+                  <p className="text-center text-sm font-semibold text-[#f97316]">
+                    Log In
+                  </p>
+                  <input
+                    ref={passwordRef}
+                    type="password"
+                    value={passwordInput}
+                    onChange={(e) => {
+                      setPasswordInput(e.target.value);
+                      setPasswordError(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") submitLogin();
+                      if (e.key === "Escape") {
+                        setShowPasswordModal(false);
+                        setPasswordError(false);
+                      }
+                    }}
+                    placeholder="Your PIN"
+                    className="rounded-lg border border-[#2a2d34] bg-[#0f1117] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#f97316] transition-colors"
+                    data-testid="password-input"
+                    autoComplete="off"
+                  />
+                  {passwordError && (
+                    <p
+                      className="text-center text-xs text-red-400"
+                      data-testid="password-error"
+                    >
+                      No account with that PIN.
+                    </p>
+                  )}
+                  <button
+                    onClick={submitLogin}
+                    className="rounded-lg bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all"
+                    data-testid="btn-submit-password"
+                  >
+                    Log In
+                  </button>
+                  <button
+                    onClick={() => {
+                      setAuthMode("create");
+                      setPasswordError(false);
+                      setCreateError(null);
+                      setTimeout(() => nameRef.current?.focus(), 50);
+                    }}
+                    className="rounded-lg border border-[#2a2d34] py-2.5 text-xs font-semibold text-[#9aa0aa] hover:bg-[#0f1117] active:scale-95 transition-all"
+                    data-testid="btn-create-account"
+                  >
+                    Create Account
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-center text-sm font-semibold text-[#f97316]">
+                    Create Account
+                  </p>
+                  <input
+                    ref={nameRef}
+                    type="text"
+                    value={newName}
+                    onChange={(e) => {
+                      setNewName(e.target.value);
+                      setCreateError(null);
+                    }}
+                    placeholder="Your name"
+                    className="rounded-lg border border-[#2a2d34] bg-[#0f1117] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#f97316] transition-colors"
+                    data-testid="input-new-name"
+                    autoComplete="off"
+                  />
+                  <input
+                    type="password"
+                    value={newPin}
+                    onChange={(e) => {
+                      setNewPin(e.target.value);
+                      setCreateError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") submitCreate();
+                    }}
+                    placeholder="Choose a PIN"
+                    className="rounded-lg border border-[#2a2d34] bg-[#0f1117] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#f97316] transition-colors"
+                    data-testid="input-new-pin"
+                    autoComplete="off"
+                  />
+                  {createError && (
+                    <p
+                      className="text-center text-xs text-red-400"
+                      data-testid="create-error"
+                    >
+                      {createError}
+                    </p>
+                  )}
+                  <button
+                    onClick={submitCreate}
+                    className="rounded-lg bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all"
+                    data-testid="btn-submit-create"
+                  >
+                    Create &amp; Enter
+                  </button>
+                  <button
+                    onClick={() => {
+                      setAuthMode("login");
+                      setCreateError(null);
+                      setTimeout(() => passwordRef.current?.focus(), 50);
+                    }}
+                    className="rounded-lg border border-[#2a2d34] py-2.5 text-xs font-semibold text-[#9aa0aa] hover:bg-[#0f1117] active:scale-95 transition-all"
+                    data-testid="btn-back-to-login"
+                  >
+                    Back to Log In
+                  </button>
+                </>
               )}
-              <button
-                onClick={submitPassword}
-                className="rounded-lg bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all"
-                data-testid="btn-submit-password"
-              >
-                Unlock
-              </button>
             </motion.div>
           </motion.div>
         )}

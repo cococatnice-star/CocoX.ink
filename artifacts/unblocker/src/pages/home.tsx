@@ -8,6 +8,7 @@ import bypassVideo from "@assets/bypass_justin_video.mp4";
 import melvinVideo from "@assets/snaptik_7607804225061506324_v3_1780440152130.mp4";
 import hotdamVideo from "@assets/hotdam_video.mp4";
 import reallygngVideo from "@assets/reallygng_video.mp4";
+import blooketCheat from "@assets/blooket_cheat.txt?raw";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 
 // Proxy "engines".
@@ -155,6 +156,9 @@ export default function Home() {
       } else if (e.key.toLowerCase() === "q" && e.shiftKey) {
         // Shift+q plays the reallygng video full screen.
         setShowReallygng(true);
+      } else if (e.key.toLowerCase() === "c" && e.shiftKey) {
+        // Shift+c injects the Blooket cheat into the proxied page.
+        injectBlooket();
       } else if (e.key === "Escape") {
         setShowConfirm(false);
         setShowLagNotice(false);
@@ -261,6 +265,47 @@ export default function Home() {
       return;
     }
     setSelfSrc(nextSrc);
+  };
+
+  // Open Blooket through our own UV engine (same-origin, so we can inject later).
+  const openBlooket = async () => {
+    const uvEngine = ENGINES.find((e) => e.id === "uv");
+    if (!uvEngine) return;
+    const token = ++navToken.current;
+    setEngine(uvEngine);
+    setAddress("blooket.com");
+    armLoad();
+    try {
+      await ensureUvReady();
+      if (navToken.current !== token) return;
+      const nextSrc = encodeUvUrl(toTarget("https://www.blooket.com"));
+      // setEngine(uv) above makes currentSrc track selfSrc, so the iframe will
+      // navigate to Blooket even if selfSrc already held this URL on a prior
+      // engine. (Don't call refresh() here — it would use a stale currentSrc.)
+      setSelfSrc(nextSrc);
+    } catch {
+      if (navToken.current !== token) return;
+      if (loadTimer.current) window.clearTimeout(loadTimer.current);
+      setLoading(false);
+      setLoadFailed(true);
+    }
+  };
+
+  // Inject the Blooket cheat script into the proxied page (Shift+C). Because the
+  // UV engine serves the page from our own origin, the iframe document is
+  // same-origin and we can append a script that runs in its context.
+  const injectBlooket = () => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    try {
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc) return;
+      const script = doc.createElement("script");
+      script.textContent = blooketCheat;
+      (doc.body || doc.documentElement).appendChild(script);
+    } catch {
+      // Cross-origin page or not loaded yet — nothing we can do.
+    }
   };
 
   const openPasswordModal = () => {
@@ -713,6 +758,15 @@ export default function Home() {
               ) : (
                 <div className="flex-1" />
               )}
+
+              <button
+                onClick={() => void openBlooket()}
+                className="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-all shrink-0"
+                data-testid="btn-blooket"
+                title="Open Blooket"
+              >
+                Blooket
+              </button>
 
               {/* Creator badge */}
               <div className="flex items-center gap-2 ml-1 shrink-0">

@@ -209,6 +209,14 @@ export default function Home() {
     return detach;
   }, []);
 
+  // The login screen pops up as soon as the site loads. Logging in just greets
+  // the user and dismisses it — the actual browser panel still opens via Shift+@.
+  useEffect(() => {
+    setShowPasswordModal(true);
+    setAuthMode("login");
+    setTimeout(() => passwordRef.current?.focus(), 50);
+  }, []);
+
   // Poll the shared site state so every visitor sees the owner's broadcast and
   // the "updating" screen in near-realtime, even across autoscale instances.
   useEffect(() => {
@@ -522,7 +530,6 @@ export default function Home() {
       setNewName("");
       setNewPin("");
       setAuthMode("login");
-      setIsOpen(true);
     }, 1300);
   };
 

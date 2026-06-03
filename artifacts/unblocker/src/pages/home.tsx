@@ -109,7 +109,7 @@ export default function Home() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === ":" && e.shiftKey) {
+      if (e.key === "@" && e.shiftKey) {
         // Toggle: if already open, close directly; otherwise ask to confirm first.
         if (isOpenRef.current) {
           setIsOpen(false);

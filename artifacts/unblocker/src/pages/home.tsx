@@ -7,6 +7,7 @@ import unblockVideo from "@assets/videoplayback_(5)_1780432944909.mp4";
 import bypassVideo from "@assets/bypass_justin_video.mp4";
 import melvinVideo from "@assets/snaptik_7607804225061506324_v3_1780440152130.mp4";
 import hotdamVideo from "@assets/hotdam_video.mp4";
+import reallygngVideo from "@assets/reallygng_video.mp4";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 
 // Proxy "engines".
@@ -72,6 +73,8 @@ export default function Home() {
   const melvinVideoRef = useRef<HTMLVideoElement>(null);
   const [showHotdam, setShowHotdam] = useState(false);
   const hotdamVideoRef = useRef<HTMLVideoElement>(null);
+  const [showReallygng, setShowReallygng] = useState(false);
+  const reallygngVideoRef = useRef<HTMLVideoElement>(null);
   const [engine, setEngine] = useState<Engine>(ENGINES[0]);
   const [address, setAddress] = useState("");
   const [selfSrc, setSelfSrc] = useState("");
@@ -119,6 +122,15 @@ export default function Home() {
     v.play().catch(() => undefined);
   }, [showHotdam]);
 
+  // Play the reallygng video from the start whenever it's shown (Shift+q).
+  useEffect(() => {
+    if (!showReallygng) return;
+    const v = reallygngVideoRef.current;
+    if (!v) return;
+    v.currentTime = 0;
+    v.play().catch(() => undefined);
+  }, [showReallygng]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "@" && e.shiftKey) {
@@ -140,6 +152,9 @@ export default function Home() {
       } else if (e.key.toLowerCase() === "a" && e.shiftKey) {
         // Shift+a plays the hotdam video full screen.
         setShowHotdam(true);
+      } else if (e.key.toLowerCase() === "q" && e.shiftKey) {
+        // Shift+q plays the reallygng video full screen.
+        setShowReallygng(true);
       } else if (e.key === "Escape") {
         setShowConfirm(false);
         setShowLagNotice(false);
@@ -148,6 +163,7 @@ export default function Home() {
         setShowBypass(false);
         setShowMelvinVid(false);
         setShowHotdam(false);
+        setShowReallygng(false);
         setIsOpen(false);
       }
     };
@@ -404,6 +420,36 @@ export default function Home() {
               data-testid="hotdam-caption"
             >
               Hot Dam
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Reallygng video — toggled with Shift+q */}
+      <AnimatePresence>
+        {showReallygng && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black"
+            onClick={() => setShowReallygng(false)}
+            data-testid="reallygng-overlay"
+          >
+            <video
+              ref={reallygngVideoRef}
+              src={reallygngVideo}
+              className="max-h-full max-w-full"
+              autoPlay
+              playsInline
+              onEnded={() => setShowReallygng(false)}
+              data-testid="reallygng-video"
+            />
+            <p
+              className="pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 px-6 text-center text-2xl font-bold text-orange-500 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-3xl"
+              data-testid="reallygng-caption"
+            >
+              really gng
             </p>
           </motion.div>
         )}

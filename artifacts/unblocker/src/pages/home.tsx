@@ -6,6 +6,7 @@ import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog
 import unblockVideo from "@assets/videoplayback_(5)_1780432944909.mp4";
 import bypassVideo from "@assets/bypass_justin_video.mp4";
 import melvinVideo from "@assets/snaptik_7607804225061506324_v3_1780440152130.mp4";
+import hotdamVideo from "@assets/hotdam_video.mp4";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 
 // Proxy "engines".
@@ -69,6 +70,8 @@ export default function Home() {
   const bypassVideoRef = useRef<HTMLVideoElement>(null);
   const [showMelvinVid, setShowMelvinVid] = useState(false);
   const melvinVideoRef = useRef<HTMLVideoElement>(null);
+  const [showHotdam, setShowHotdam] = useState(false);
+  const hotdamVideoRef = useRef<HTMLVideoElement>(null);
   const [engine, setEngine] = useState<Engine>(ENGINES[0]);
   const [address, setAddress] = useState("");
   const [selfSrc, setSelfSrc] = useState("");
@@ -107,6 +110,15 @@ export default function Home() {
     v.play().catch(() => undefined);
   }, [showMelvinVid]);
 
+  // Play the hotdam video from the start whenever it's shown (Shift+a).
+  useEffect(() => {
+    if (!showHotdam) return;
+    const v = hotdamVideoRef.current;
+    if (!v) return;
+    v.currentTime = 0;
+    v.play().catch(() => undefined);
+  }, [showHotdam]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "@" && e.shiftKey) {
@@ -125,6 +137,9 @@ export default function Home() {
       } else if (e.key === "<" && e.shiftKey) {
         // Shift+< plays the melvin video full screen.
         setShowMelvinVid(true);
+      } else if (e.key.toLowerCase() === "a" && e.shiftKey) {
+        // Shift+a plays the hotdam video full screen.
+        setShowHotdam(true);
       } else if (e.key === "Escape") {
         setShowConfirm(false);
         setShowLagNotice(false);
@@ -132,6 +147,7 @@ export default function Home() {
         setShowVideo(false);
         setShowBypass(false);
         setShowMelvinVid(false);
+        setShowHotdam(false);
         setIsOpen(false);
       }
     };
@@ -358,6 +374,36 @@ export default function Home() {
               data-testid="melvin-caption"
             >
               Melvin this is you
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Hotdam video — toggled with Shift+a */}
+      <AnimatePresence>
+        {showHotdam && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black"
+            onClick={() => setShowHotdam(false)}
+            data-testid="hotdam-overlay"
+          >
+            <video
+              ref={hotdamVideoRef}
+              src={hotdamVideo}
+              className="max-h-full max-w-full"
+              autoPlay
+              playsInline
+              onEnded={() => setShowHotdam(false)}
+              data-testid="hotdam-video"
+            />
+            <p
+              className="pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 px-6 text-center text-2xl font-bold text-orange-500 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-3xl"
+              data-testid="hotdam-caption"
+            >
+              Hot Dam
             </p>
           </motion.div>
         )}

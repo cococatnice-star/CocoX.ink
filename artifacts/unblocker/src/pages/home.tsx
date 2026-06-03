@@ -323,6 +323,9 @@ export default function Home() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Some events (e.g. password-manager autofill) fire without a `key`,
+      // which would crash the `.toLowerCase()` checks below.
+      if (!e.key) return;
       if (e.key === "@" && e.shiftKey) {
         // Toggle: if already open, close directly; otherwise ask to confirm
         // first. During an owner "updating" lockout, non-owners can't slip in
@@ -797,12 +800,6 @@ export default function Home() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                setShowPasswordModal(false);
-                setPasswordError(false);
-              }
-            }}
             data-testid="password-modal"
           >
             <motion.div
@@ -834,10 +831,6 @@ export default function Home() {
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") submitLogin();
-                      if (e.key === "Escape") {
-                        setShowPasswordModal(false);
-                        setPasswordError(false);
-                      }
                     }}
                     placeholder="Your PIN"
                     className="rounded-lg border border-[#2a2d34] bg-[#0f1117] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#f97316] transition-colors"

@@ -549,7 +549,7 @@ export default function Home() {
     const pin = passwordInput.trim();
     if (!pin) return;
     // The owner PIN unlocks owner mode (and works on a fresh browser).
-    if (pin === "CocoXontop") {
+    if (pin === "1230") {
       setIsOwner(true);
       localStorage.setItem("cocox_owner", "1");
       enterAsUser("Welcome back, Owner");
@@ -576,7 +576,7 @@ export default function Home() {
       setCreateError("Choose a PIN.");
       return;
     }
-    if (pin === "CocoXontop") {
+    if (pin === "1230") {
       setCreateError("That PIN is reserved. Pick another.");
       return;
     }

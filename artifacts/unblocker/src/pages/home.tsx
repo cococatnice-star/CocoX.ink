@@ -9,6 +9,7 @@ import melvinVideo from "@assets/snaptik_7607804225061506324_v3_1780440152130.mp
 import hotdamVideo from "@assets/hotdam_video.mp4";
 import reallygngVideo from "@assets/reallygng_video.mp4";
 import blooketCheat from "@assets/blooket_cheat.txt?raw";
+import everyoneAudio from "@assets/everyone_audio.mp3";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 
 // Proxy "engines".
@@ -107,6 +108,78 @@ export default function Home() {
   const updateModeRef = useRef(updateMode);
   updateModeRef.current = updateMode;
 
+  // The element that plays the owner's "play audio for everyone" sound, plus the
+  // last token we've already played so we only fire on a *change*.
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const lastAudioTokenRef = useRef<string | null | undefined>(undefined);
+
+  const playEveryoneAudio = () => {
+    const a = audioRef.current;
+    if (!a) return;
+    try {
+      a.currentTime = 0;
+    } catch {
+      // some browsers throw if metadata isn't loaded yet; play() still works
+    }
+    a.muted = false;
+    a.volume = 1;
+    void a.play().catch(() => {
+      // Autoplay may be blocked until the visitor interacts with the page.
+    });
+  };
+
+  // Apply a freshly fetched site state: banner, lockout, and the audio trigger.
+  const applyState = (data: {
+    announcement: string | null;
+    updateMode: boolean;
+    audioToken: string | null;
+  }) => {
+    setAnnouncement(data.announcement ?? null);
+    setUpdateMode(Boolean(data.updateMode));
+    const token = data.audioToken ?? null;
+    if (lastAudioTokenRef.current === undefined) {
+      // First sync after load — establish a baseline, never play retroactively.
+      lastAudioTokenRef.current = token;
+    } else if (token && token !== lastAudioTokenRef.current) {
+      lastAudioTokenRef.current = token;
+      playEveryoneAudio();
+    } else {
+      lastAudioTokenRef.current = token;
+    }
+  };
+
+  // Browsers block programmatic audio until the user interacts with the page, so
+  // we "unlock" the element on the first gesture (muted play+pause) — then later
+  // owner-triggered playback works without a fresh click.
+  useEffect(() => {
+    const detach = () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+    const unlock = () => {
+      const a = audioRef.current;
+      if (!a) return;
+      a.muted = true;
+      void a
+        .play()
+        .then(() => {
+          a.pause();
+          a.currentTime = 0;
+          a.muted = false;
+          // Unlocked successfully — stop listening for further gestures.
+          detach();
+        })
+        .catch(() => {
+          // Failed (e.g. media not ready yet); keep listeners so the next
+          // gesture can retry, otherwise playback stays blocked forever.
+          a.muted = false;
+        });
+    };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return detach;
+  }, []);
+
   // Poll the shared site state so every visitor sees the owner's broadcast and
   // the "updating" screen in near-realtime, even across autoscale instances.
   useEffect(() => {
@@ -118,10 +191,10 @@ export default function Home() {
         const data = (await res.json()) as {
           announcement: string | null;
           updateMode: boolean;
+          audioToken: string | null;
         };
         if (!active) return;
-        setAnnouncement(data.announcement ?? null);
-        setUpdateMode(Boolean(data.updateMode));
+        applyState(data);
       } catch {
         // ignore transient network errors; we retry on the next tick
       }
@@ -139,6 +212,7 @@ export default function Home() {
   const pushSiteState = async (patch: {
     announcement?: string | null;
     updateMode?: boolean;
+    audioToken?: string | null;
   }) => {
     setOwnerBusy(true);
     try {
@@ -151,9 +225,9 @@ export default function Home() {
         const data = (await res.json()) as {
           announcement: string | null;
           updateMode: boolean;
+          audioToken: string | null;
         };
-        setAnnouncement(data.announcement ?? null);
-        setUpdateMode(Boolean(data.updateMode));
+        applyState(data);
       }
     } catch {
       // ignore; the poller will re-sync shortly
@@ -412,6 +486,8 @@ export default function Home() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#4a4a4a]">
+      {/* Owner-triggered sound played for every visitor on the site at once */}
+      <audio ref={audioRef} src={everyoneAudio} preload="auto" />
       {/* Live announcement banner — broadcast by the owner, shown to everyone */}
       {announcement && announcement.trim() && (
         <div
@@ -960,6 +1036,16 @@ export default function Home() {
                   data-testid="btn-update-toggle"
                 >
                   {updateMode ? "Stop Updating" : "Update"}
+                </button>
+                <button
+                  onClick={() =>
+                    void pushSiteState({ audioToken: String(Date.now()) })
+                  }
+                  disabled={ownerBusy}
+                  className="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-all shrink-0 disabled:opacity-50"
+                  data-testid="btn-play-audio"
+                >
+                  Play Audio for Everyone
                 </button>
               </div>
             )}

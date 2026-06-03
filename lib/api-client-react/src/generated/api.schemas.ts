@@ -13,6 +13,8 @@ export interface SiteState {
   /** @nullable */
   announcement: string | null;
   updateMode: boolean;
+  /** @nullable */
+  audioToken: string | null;
 }
 
 export interface SiteStateUpdate {
@@ -20,6 +22,8 @@ export interface SiteStateUpdate {
   /** @nullable */
   announcement?: string | null;
   updateMode?: boolean;
+  /** @nullable */
+  audioToken?: string | null;
 }
 
 export interface ErrorResponse {

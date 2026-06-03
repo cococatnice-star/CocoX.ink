@@ -19,6 +19,7 @@ const ROW_ID = 1;
 async function readState(): Promise<{
   announcement: string | null;
   updateMode: boolean;
+  audioToken: string | null;
 }> {
   const rows = await db
     .select()
@@ -28,6 +29,7 @@ async function readState(): Promise<{
   return {
     announcement: row?.announcement ?? null,
     updateMode: row?.updateMode ?? false,
+    audioToken: row?.audioToken ?? null,
   };
 }
 
@@ -50,6 +52,8 @@ router.post("/site-state", async (req, res) => {
       body.announcement !== undefined ? body.announcement : current.announcement,
     updateMode:
       body.updateMode !== undefined ? body.updateMode : current.updateMode,
+    audioToken:
+      body.audioToken !== undefined ? body.audioToken : current.audioToken,
   };
 
   await db
@@ -58,6 +62,7 @@ router.post("/site-state", async (req, res) => {
       id: ROW_ID,
       announcement: next.announcement,
       updateMode: next.updateMode,
+      audioToken: next.audioToken,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
@@ -65,6 +70,7 @@ router.post("/site-state", async (req, res) => {
       set: {
         announcement: next.announcement,
         updateMode: next.updateMode,
+        audioToken: next.audioToken,
         updatedAt: new Date(),
       },
     });

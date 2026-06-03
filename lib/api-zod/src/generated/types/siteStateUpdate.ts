@@ -11,4 +11,6 @@ export interface SiteStateUpdate {
   /** @nullable */
   announcement?: string | null;
   updateMode?: boolean;
+  /** @nullable */
+  audioToken?: string | null;
 }

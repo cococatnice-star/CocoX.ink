@@ -81,9 +81,14 @@ components:
             - "null"
         updateMode:
           type: boolean
+        audioToken:
+          type:
+            - string
+            - "null"
       required:
         - announcement
         - updateMode
+        - audioToken
     SiteStateUpdate:
       type: object
       properties:
@@ -95,6 +100,10 @@ components:
             - "null"
         updateMode:
           type: boolean
+        audioToken:
+          type:
+            - string
+            - "null"
       required:
         - password
     ErrorResponse:

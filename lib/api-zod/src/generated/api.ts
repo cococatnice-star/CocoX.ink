@@ -23,7 +23,8 @@ export const HealthCheckResponse = zod.object({
  */
 export const GetSiteStateResponse = zod.object({
   "announcement": zod.string().nullable(),
-  "updateMode": zod.boolean()
+  "updateMode": zod.boolean(),
+  "audioToken": zod.string().nullable()
 })
 
 
@@ -34,12 +35,14 @@ export const GetSiteStateResponse = zod.object({
 export const UpdateSiteStateBody = zod.object({
   "password": zod.string(),
   "announcement": zod.string().nullish(),
-  "updateMode": zod.boolean().optional()
+  "updateMode": zod.boolean().optional(),
+  "audioToken": zod.string().nullish()
 })
 
 export const UpdateSiteStateResponse = zod.object({
   "announcement": zod.string().nullable(),
-  "updateMode": zod.boolean()
+  "updateMode": zod.boolean(),
+  "audioToken": zod.string().nullable()
 })
 
 

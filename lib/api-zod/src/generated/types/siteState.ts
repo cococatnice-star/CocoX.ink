@@ -10,4 +10,6 @@ export interface SiteState {
   /** @nullable */
   announcement: string | null;
   updateMode: boolean;
+  /** @nullable */
+  audioToken: string | null;
 }

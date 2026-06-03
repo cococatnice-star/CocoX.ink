@@ -6,6 +6,9 @@ export const siteStateTable = pgTable("site_state", {
   id: integer("id").primaryKey(),
   announcement: text("announcement"),
   updateMode: boolean("update_mode").notNull().default(false),
+  // Changes to a fresh value each time the owner triggers "play audio for
+  // everyone"; clients play the sound when they see this token change.
+  audioToken: text("audio_token"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 

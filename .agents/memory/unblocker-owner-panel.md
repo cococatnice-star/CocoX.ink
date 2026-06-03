@@ -17,3 +17,8 @@ The access code is hardcoded client-side and also the server-side write gate (`O
 ## Lockout escape hatch (non-obvious)
 When update mode is on, non-owners are blocked. Owners get back in two ways: owner flag is persisted in `localStorage`, and the global Shift+@ shortcut (plus the legacy confirm/lag entry chain) routes to the **password modal** instead of opening the panel when `updateMode && !isOwner`.
 **Why:** an earlier version let the Shift+@ entry chain call `setIsOpen(true)` with no owner/password check, so non-owners bypassed the lockout. Any new path that opens the panel must respect `updateMode && !isOwner`.
+
+## "Play audio for everyone" broadcast (token pattern)
+Owner button sets `site_state.audioToken` to a fresh value (`String(Date.now())`); every client plays an mp3 when the polled token **changes**. Client tracks `lastAudioTokenRef` (init `undefined`): first poll only establishes a baseline (never replay on load), subsequent polls play only when token is non-null and differs. Reset = set token to null.
+**Why:** the same DB+poll bus as the banner; a counter/timestamp token is the cross-instance way to fire a one-shot event without WS/SSE.
+**Autoplay gotcha:** browsers block programmatic `audio.play()` until a user gesture. We "unlock" on the first pointerdown/keydown (muted play→pause). Listeners are removed **only on a successful unlock** — if the muted play rejects (media not ready), keep listening so the next gesture retries, else playback stays blocked forever for that visitor. Visitors who never interact will not hear it (unavoidable).

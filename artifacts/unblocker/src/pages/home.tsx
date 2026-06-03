@@ -552,7 +552,7 @@ export default function Home() {
     if (pin === "1230") {
       setIsOwner(true);
       localStorage.setItem("cocox_owner", "1");
-      enterAsUser("Welcome back, Owner");
+      enterAsUser("Welcome back, CocoX Owner");
       return;
     }
     const account = loadAccounts().find((a) => a.pin === pin);

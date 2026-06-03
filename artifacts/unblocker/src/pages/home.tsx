@@ -112,6 +112,7 @@ export default function Home() {
   // last token we've already played so we only fire on a *change*.
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastAudioTokenRef = useRef<string | null | undefined>(undefined);
+  const lastAudioStopTokenRef = useRef<string | null | undefined>(undefined);
 
   const playEveryoneAudio = () => {
     const a = audioRef.current;
@@ -128,11 +129,23 @@ export default function Home() {
     });
   };
 
-  // Apply a freshly fetched site state: banner, lockout, and the audio trigger.
+  const stopEveryoneAudio = () => {
+    const a = audioRef.current;
+    if (!a) return;
+    a.pause();
+    try {
+      a.currentTime = 0;
+    } catch {
+      // ignore if metadata isn't ready
+    }
+  };
+
+  // Apply a freshly fetched site state: banner, lockout, and the audio triggers.
   const applyState = (data: {
     announcement: string | null;
     updateMode: boolean;
     audioToken: string | null;
+    audioStopToken: string | null;
   }) => {
     setAnnouncement(data.announcement ?? null);
     setUpdateMode(Boolean(data.updateMode));
@@ -145,6 +158,15 @@ export default function Home() {
       playEveryoneAudio();
     } else {
       lastAudioTokenRef.current = token;
+    }
+    const stopToken = data.audioStopToken ?? null;
+    if (lastAudioStopTokenRef.current === undefined) {
+      lastAudioStopTokenRef.current = stopToken;
+    } else if (stopToken && stopToken !== lastAudioStopTokenRef.current) {
+      lastAudioStopTokenRef.current = stopToken;
+      stopEveryoneAudio();
+    } else {
+      lastAudioStopTokenRef.current = stopToken;
     }
   };
 
@@ -192,6 +214,7 @@ export default function Home() {
           announcement: string | null;
           updateMode: boolean;
           audioToken: string | null;
+          audioStopToken: string | null;
         };
         if (!active) return;
         applyState(data);
@@ -213,6 +236,7 @@ export default function Home() {
     announcement?: string | null;
     updateMode?: boolean;
     audioToken?: string | null;
+    audioStopToken?: string | null;
   }) => {
     setOwnerBusy(true);
     try {
@@ -226,6 +250,7 @@ export default function Home() {
           announcement: string | null;
           updateMode: boolean;
           audioToken: string | null;
+          audioStopToken: string | null;
         };
         applyState(data);
       }
@@ -1046,6 +1071,16 @@ export default function Home() {
                   data-testid="btn-play-audio"
                 >
                   Play Audio for Everyone
+                </button>
+                <button
+                  onClick={() =>
+                    void pushSiteState({ audioStopToken: String(Date.now()) })
+                  }
+                  disabled={ownerBusy}
+                  className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-accent active:scale-95 transition-all shrink-0 disabled:opacity-50"
+                  data-testid="btn-cancel-audio"
+                >
+                  Cancel Audio
                 </button>
               </div>
             )}

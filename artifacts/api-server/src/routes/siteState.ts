@@ -20,6 +20,7 @@ async function readState(): Promise<{
   announcement: string | null;
   updateMode: boolean;
   audioToken: string | null;
+  audioStopToken: string | null;
 }> {
   const rows = await db
     .select()
@@ -30,6 +31,7 @@ async function readState(): Promise<{
     announcement: row?.announcement ?? null,
     updateMode: row?.updateMode ?? false,
     audioToken: row?.audioToken ?? null,
+    audioStopToken: row?.audioStopToken ?? null,
   };
 }
 
@@ -54,6 +56,10 @@ router.post("/site-state", async (req, res) => {
       body.updateMode !== undefined ? body.updateMode : current.updateMode,
     audioToken:
       body.audioToken !== undefined ? body.audioToken : current.audioToken,
+    audioStopToken:
+      body.audioStopToken !== undefined
+        ? body.audioStopToken
+        : current.audioStopToken,
   };
 
   await db
@@ -63,6 +69,7 @@ router.post("/site-state", async (req, res) => {
       announcement: next.announcement,
       updateMode: next.updateMode,
       audioToken: next.audioToken,
+      audioStopToken: next.audioStopToken,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
@@ -71,6 +78,7 @@ router.post("/site-state", async (req, res) => {
         announcement: next.announcement,
         updateMode: next.updateMode,
         audioToken: next.audioToken,
+        audioStopToken: next.audioStopToken,
         updatedAt: new Date(),
       },
     });

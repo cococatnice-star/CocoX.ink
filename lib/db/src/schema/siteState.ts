@@ -9,6 +9,9 @@ export const siteStateTable = pgTable("site_state", {
   // Changes to a fresh value each time the owner triggers "play audio for
   // everyone"; clients play the sound when they see this token change.
   audioToken: text("audio_token"),
+  // Changes to a fresh value when the owner cancels playback; clients stop the
+  // sound when they see this token change.
+  audioStopToken: text("audio_stop_token"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 

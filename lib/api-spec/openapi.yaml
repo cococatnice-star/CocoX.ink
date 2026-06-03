@@ -85,10 +85,15 @@ components:
           type:
             - string
             - "null"
+        audioStopToken:
+          type:
+            - string
+            - "null"
       required:
         - announcement
         - updateMode
         - audioToken
+        - audioStopToken
     SiteStateUpdate:
       type: object
       properties:
@@ -101,6 +106,10 @@ components:
         updateMode:
           type: boolean
         audioToken:
+          type:
+            - string
+            - "null"
+        audioStopToken:
           type:
             - string
             - "null"

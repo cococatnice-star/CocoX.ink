@@ -1,1 +1,2 @@
 - [Unblocker site proxy](unblocker-proxy.md) — embedded-browser proxy at /api/proxy strips frame/CSP headers; SSRF defenses (private-IP block + per-redirect re-validation) are mandatory.
+- [Unblocker owner panel](unblocker-owner-panel.md) — owner-controlled site-wide broadcast + "updating" lockout; cross-instance state MUST be DB+polling (autoscale), owner password is intentionally public, lockout needs the Shift+@ escape hatch.

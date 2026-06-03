@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X } from "lucide-react";
+import { RotateCw, X, Crown } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -80,12 +80,87 @@ export default function Home() {
   const [address, setAddress] = useState("");
   const [selfSrc, setSelfSrc] = useState("");
 
+  // Owner mode: unlocked by entering the correct access code. Persisted so a
+  // returning owner stays owner across reloads (and can still toggle off the
+  // "updating" screen, which everyone else is locked behind).
+  const [isOwner, setIsOwner] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      localStorage.getItem("cocox_owner") === "1",
+  );
+  // Shared, site-wide state (lives in the DB so it works across autoscale
+  // instances): the live announcement banner and the "updating" lockout flag.
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [updateMode, setUpdateMode] = useState(false);
+  const [ownerMsg, setOwnerMsg] = useState("");
+  const [ownerBusy, setOwnerBusy] = useState(false);
+
   // What the iframe should currently show. Our own engines (uv/self) drive
   // their src from the address bar; external engines use their fixed URL.
   const currentSrc = isBrowserEngine(engine) ? selfSrc : engine.url ?? "";
   const showStartHint = isBrowserEngine(engine) && !selfSrc;
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
+  // Mirrors for the global keydown handler (which captures state once).
+  const isOwnerRef = useRef(isOwner);
+  isOwnerRef.current = isOwner;
+  const updateModeRef = useRef(updateMode);
+  updateModeRef.current = updateMode;
+
+  // Poll the shared site state so every visitor sees the owner's broadcast and
+  // the "updating" screen in near-realtime, even across autoscale instances.
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/site-state");
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          announcement: string | null;
+          updateMode: boolean;
+        };
+        if (!active) return;
+        setAnnouncement(data.announcement ?? null);
+        setUpdateMode(Boolean(data.updateMode));
+      } catch {
+        // ignore transient network errors; we retry on the next tick
+      }
+    };
+    void load();
+    const id = window.setInterval(load, 4000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  // Owner-only write to the shared site state. The access code doubles as the
+  // server-side owner password.
+  const pushSiteState = async (patch: {
+    announcement?: string | null;
+    updateMode?: boolean;
+  }) => {
+    setOwnerBusy(true);
+    try {
+      const res = await fetch("/api/site-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: "CocoXontop", ...patch }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          announcement: string | null;
+          updateMode: boolean;
+        };
+        setAnnouncement(data.announcement ?? null);
+        setUpdateMode(Boolean(data.updateMode));
+      }
+    } catch {
+      // ignore; the poller will re-sync shortly
+    } finally {
+      setOwnerBusy(false);
+    }
+  };
 
   // Play the secret video from the start whenever it's shown (Shift+.).
   useEffect(() => {
@@ -135,9 +210,14 @@ export default function Home() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "@" && e.shiftKey) {
-        // Toggle: if already open, close directly; otherwise ask to confirm first.
+        // Toggle: if already open, close directly; otherwise ask to confirm
+        // first. During an owner "updating" lockout, non-owners can't slip in
+        // through this shortcut — it routes to the access-code prompt instead,
+        // which doubles as the owner's way back in on a fresh browser.
         if (isOpenRef.current) {
           setIsOpen(false);
+        } else if (updateModeRef.current && !isOwnerRef.current) {
+          openPasswordModal();
         } else {
           setShowConfirm(true);
         }
@@ -320,6 +400,8 @@ export default function Home() {
       setShowPasswordModal(false);
       setPasswordInput("");
       setPasswordError(false);
+      setIsOwner(true);
+      localStorage.setItem("cocox_owner", "1");
       setIsOpen(true);
     } else {
       setPasswordError(true);
@@ -330,6 +412,31 @@ export default function Home() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#4a4a4a]">
+      {/* Live announcement banner — broadcast by the owner, shown to everyone */}
+      {announcement && announcement.trim() && (
+        <div
+          className="fixed top-0 left-0 right-0 z-40 flex items-center justify-center gap-2 bg-[#29b6d8] px-4 py-2 text-center text-sm font-semibold text-white shadow-lg"
+          data-testid="announcement-banner"
+        >
+          <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-white" />
+          <span className="truncate">{announcement}</span>
+        </div>
+      )}
+
+      {/* "Updating" lockout screen — shown to everyone except the owner */}
+      {updateMode && !isOwner && (
+        <div
+          className="fixed inset-0 z-[45] flex flex-col items-center justify-center gap-4 bg-[#0f1117] px-6 text-center"
+          data-testid="update-overlay"
+        >
+          <RotateCw className="h-10 w-10 animate-spin text-[#29b6d8]" />
+          <h1 className="text-2xl font-extrabold text-white">
+            We are Updating Right Now
+          </h1>
+          <p className="text-base text-[#9aa0aa]">Come Back Later</p>
+        </div>
+      )}
+
       {/* Disguise View */}
       <div
         className="relative flex min-h-screen flex-col items-center justify-center"
@@ -680,7 +787,11 @@ export default function Home() {
               <button
                 onClick={() => {
                   setShowMelvin(false);
-                  setIsOpen(true);
+                  if (updateMode && !isOwner) {
+                    openPasswordModal();
+                  } else {
+                    setIsOpen(true);
+                  }
                 }}
                 className="rounded-lg bg-[#29b6d8] py-3 text-sm font-semibold text-white hover:bg-[#1fa3c4] active:scale-95 transition-all"
                 data-testid="btn-melvin-ok"
@@ -790,6 +901,68 @@ export default function Home() {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {/* Owner control bar */}
+            {isOwner && (
+              <div
+                className="flex flex-wrap items-center gap-2 border-b border-border bg-card/60 px-3 py-2 shrink-0"
+                data-testid="owner-bar"
+              >
+                <span className="flex items-center gap-1 text-xs font-bold text-yellow-400 shrink-0">
+                  <Crown className="h-4 w-4" /> Owner
+                </span>
+                <span className="text-xs text-muted-foreground shrink-0">
+                  Welcome, Owner
+                </span>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void pushSiteState({ announcement: ownerMsg });
+                  }}
+                  className="flex flex-1 items-center gap-1 min-w-0"
+                >
+                  <input
+                    value={ownerMsg}
+                    onChange={(e) => setOwnerMsg(e.target.value)}
+                    placeholder="Broadcast a message to everyone…"
+                    className="flex-1 min-w-0 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary"
+                    data-testid="input-broadcast"
+                    autoComplete="off"
+                  />
+                  <button
+                    type="submit"
+                    disabled={ownerBusy}
+                    className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 active:scale-95 transition-all shrink-0 disabled:opacity-50"
+                    data-testid="btn-broadcast"
+                  >
+                    Send
+                  </button>
+                </form>
+                <button
+                  onClick={() => {
+                    setOwnerMsg("");
+                    void pushSiteState({ announcement: null });
+                  }}
+                  disabled={ownerBusy}
+                  className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-accent active:scale-95 transition-all shrink-0 disabled:opacity-50"
+                  data-testid="btn-clear-broadcast"
+                >
+                  Clear
+                </button>
+                <button
+                  onClick={() => void pushSiteState({ updateMode: !updateMode })}
+                  disabled={ownerBusy}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold active:scale-95 transition-all shrink-0 disabled:opacity-50 ${
+                    updateMode
+                      ? "bg-red-500 text-white hover:bg-red-600"
+                      : "bg-primary/10 text-primary hover:bg-primary/20"
+                  }`}
+                  data-testid="btn-update-toggle"
+                >
+                  {updateMode ? "Stop Updating" : "Update"}
+                </button>
+              </div>
+            )}
 
             {/* Embedded kiwi proxy browser */}
             <div className="flex-1 overflow-hidden relative">

@@ -26,3 +26,7 @@ Owner button sets `site_state.audioToken` to a fresh value (`String(Date.now())`
 ## Login / account screen (per-device)
 The Shift+@ entry (and "Request Access" link) opens a login modal, not a raw access-code prompt. Accounts are name+PIN stored **client-side in localStorage** (`cocox_accounts`, JSON array) — per-device, no backend. Login = enter PIN → matched account greets "Welcome back, <name>". Create = name + chosen PIN (PIN must be unique + not the owner PIN). Owner PIN `CocoXontop` still logs in as owner.
 **Why per-device:** accounts are personalization only; the real secret gate is the Shift+@ keystroke, so account login can't weaken the disguise. The update-mode lockout overlay is gated on `isOwner` at `z-[45]` above the panel, so a non-owner account login opens the panel *behind* the lockout — no bypass.
+
+## Visitor tracking → Discord webhook
+On page load the SPA POSTs device info to `/api/visit` (api-server route `track.ts`). The server reads the connecting IP from `X-Forwarded-For` (first hop, behind the shared proxy) and posts a Discord embed via the `DISCORD_WEBHOOK_URL` **secret** (server-side only — never exposed to the client). Webhook message uses username "CocoX Bot" + footer "made by CocoX Bot".
+**Why server-side IP + secret:** the webhook URL must stay out of the browser bundle; the only reliable visitor IP is the server's connection IP. The client also sends a best-effort public IP from api.ipify.org as "VPN / Public IP". All telemetry is best-effort — `/api/visit` always returns 204 and never blocks page load.

@@ -217,45 +217,6 @@ export default function Home() {
     setTimeout(() => passwordRef.current?.focus(), 50);
   }, []);
 
-  // On load, report the visitor (IP + device info) to the owner's Discord
-  // webhook. The webhook URL stays server-side; we just send device hints and
-  // a best-effort public IP. Fully best-effort: failures are swallowed.
-  useEffect(() => {
-    let cancelled = false;
-    const report = async () => {
-      let publicIp: string | undefined;
-      try {
-        const r = await fetch("https://api.ipify.org?format=json");
-        if (r.ok) publicIp = (await r.json())?.ip;
-      } catch {
-        // ignore — server still logs the connecting IP
-      }
-      if (cancelled) return;
-      const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
-      try {
-        await fetch("/api/visit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            publicIp,
-            userAgent: navigator.userAgent,
-            platform: nav.userAgentData?.platform ?? navigator.platform,
-            language: navigator.language,
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            screen: `${window.screen.width}x${window.screen.height}`,
-            page: window.location.href,
-          }),
-        });
-      } catch {
-        // ignore — never block the page on telemetry
-      }
-    };
-    void report();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   // Poll the shared site state so every visitor sees the owner's broadcast and
   // the "updating" screen in near-realtime, even across autoscale instances.
   useEffect(() => {

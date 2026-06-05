@@ -393,37 +393,49 @@ export default function Home() {
     const v = forcedVideoRef.current;
     if (!v) return;
     let detached = false;
+    const GESTURES = [
+      "pointerdown",
+      "mousedown",
+      "keydown",
+      "touchstart",
+      "click",
+    ] as const;
+    const detach = () => {
+      detached = true;
+      for (const ev of GESTURES) window.removeEventListener(ev, tryUnmute, true);
+    };
+    // On any interaction, force the sound back on. After a page reload the
+    // browser drops user-activation, so the video can only start muted until
+    // the visitor touches the page — this guarantees the first touch unmutes.
     const tryUnmute = () => {
       if (detached) return;
       v.muted = false;
       v.volume = 1;
-      void v.play().catch(() => undefined);
-      window.removeEventListener("pointerdown", tryUnmute);
-      window.removeEventListener("keydown", tryUnmute);
-      detached = true;
+      const p = v.play();
+      if (p) p.then(() => detach()).catch(() => undefined);
+      else detach();
     };
+    // Always listen for a gesture (capture phase) regardless of whether the
+    // initial autoplay keeps its sound, so sound is never left stuck off.
+    for (const ev of GESTURES) window.addEventListener(ev, tryUnmute, true);
+
     v.currentTime = 0;
     v.muted = false;
     v.volume = 1;
     v.play().catch(() => {
-      // Autoplay with sound blocked — start muted, unmute on first gesture.
+      // Autoplay with sound blocked — start muted; the gesture listener above
+      // will unmute on the visitor's first interaction.
       v.muted = true;
       void v.play().catch(() => undefined);
-      window.addEventListener("pointerdown", tryUnmute);
-      window.addEventListener("keydown", tryUnmute);
     });
-    return () => {
-      detached = true;
-      window.removeEventListener("pointerdown", tryUnmute);
-      window.removeEventListener("keydown", tryUnmute);
-    };
+    return detach;
   }, [caughtVideoSrc]);
 
   // When the owner opens the caster, pull the current list of recent users.
   useEffect(() => {
     if (!showCaster) return;
     let active = true;
-    (async () => {
+    const load = async () => {
       try {
         const res = await fetch("/api/users");
         if (!res.ok) return;
@@ -432,9 +444,14 @@ export default function Home() {
       } catch {
         // ignore
       }
-    })();
+    };
+    void load();
+    // Keep the list realtime while the caster is open so people who close the
+    // tab drop off and newcomers appear without reopening the modal.
+    const id = window.setInterval(load, 15 * 1000);
     return () => {
       active = false;
+      window.clearInterval(id);
     };
   }, [showCaster]);
 

@@ -14,4 +14,11 @@ export interface SiteState {
   audioToken: string | null;
   /** @nullable */
   audioStopToken: string | null;
+  videoActive: boolean;
+  /** @nullable */
+  videoSrc: string | null;
+  /** @nullable */
+  videoTarget: string | null;
+  /** @nullable */
+  videoCaption: string | null;
 }

@@ -17,6 +17,13 @@ export interface SiteState {
   audioToken: string | null;
   /** @nullable */
   audioStopToken: string | null;
+  videoActive: boolean;
+  /** @nullable */
+  videoSrc: string | null;
+  /** @nullable */
+  videoTarget: string | null;
+  /** @nullable */
+  videoCaption: string | null;
 }
 
 export interface SiteStateUpdate {
@@ -28,9 +35,28 @@ export interface SiteStateUpdate {
   audioToken?: string | null;
   /** @nullable */
   audioStopToken?: string | null;
+  videoActive?: boolean;
+  /** @nullable */
+  videoSrc?: string | null;
+  /** @nullable */
+  videoTarget?: string | null;
+  /** @nullable */
+  videoCaption?: string | null;
 }
 
 export interface ErrorResponse {
   error: string;
+}
+
+export interface PresenceUpdate {
+  name: string;
+}
+
+export interface PresenceResponse {
+  ok: boolean;
+}
+
+export interface UsersResponse {
+  users: string[];
 }
 

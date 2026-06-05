@@ -9,6 +9,7 @@ import melvinVideo from "@assets/snaptik_7607804225061506324_v3_1780440152130.mp
 import hotdamVideo from "@assets/hotdam_video.mp4";
 import reallygngVideo from "@assets/reallygng_video.mp4";
 import daviddalyVideo from "@assets/ssstik.io_@daviddaly10_1780695888053_1780695930436.mp4";
+import misterwackVideo from "@assets/ssstik.io_@misterwack_1780701384382_1780701398321.mp4";
 import blooketCheat from "@assets/blooket_cheat.txt?raw";
 import everyoneAudio from "@assets/everyone_audio.mp3";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
@@ -24,6 +25,7 @@ const BROADCAST_VIDEOS: BroadcastVideo[] = [
   { id: "hotdam", label: "Hot Dam", src: hotdamVideo },
   { id: "reallygng", label: "Really gng", src: reallygngVideo },
   { id: "daviddaly", label: "David Daly", src: daviddalyVideo },
+  { id: "misterwack", label: "Mister Wack", src: misterwackVideo },
 ];
 const broadcastVideoSrc = (id: string | null): string | null =>
   id ? BROADCAST_VIDEOS.find((v) => v.id === id)?.src ?? null : null;

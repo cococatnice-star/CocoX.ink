@@ -8,25 +8,9 @@ import bypassVideo from "@assets/bypass_justin_video.mp4";
 import melvinVideo from "@assets/snaptik_7607804225061506324_v3_1780440152130.mp4";
 import hotdamVideo from "@assets/hotdam_video.mp4";
 import reallygngVideo from "@assets/reallygng_video.mp4";
-import daviddalyVideo from "@assets/ssstik.io_@daviddaly10_1780695888053_1780695930436.mp4";
 import blooketCheat from "@assets/blooket_cheat.txt?raw";
 import everyoneAudio from "@assets/everyone_audio.mp3";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
-import { BouncingVideoWindow } from "@/components/BouncingVideoWindow";
-
-// Videos the owner can force onto other people's screens. Each id is stored in
-// the shared site state; every client maps the id back to its bundled asset.
-type BroadcastVideo = { id: string; label: string; src: string };
-const BROADCAST_VIDEOS: BroadcastVideo[] = [
-  { id: "unblock", label: "Imagine trying", src: unblockVideo },
-  { id: "bypass", label: "Bypass by Justin", src: bypassVideo },
-  { id: "melvin", label: "This is you", src: melvinVideo },
-  { id: "hotdam", label: "Hot Dam", src: hotdamVideo },
-  { id: "reallygng", label: "Really gng", src: reallygngVideo },
-  { id: "daviddaly", label: "David Daly", src: daviddalyVideo },
-];
-const broadcastVideoSrc = (id: string | null): string | null =>
-  id ? BROADCAST_VIDEOS.find((v) => v.id === id)?.src ?? null : null;
 
 // Proxy "engines".
 //
@@ -119,51 +103,6 @@ export default function Home() {
   const [ownerMsg, setOwnerMsg] = useState("");
   const [ownerBusy, setOwnerBusy] = useState(false);
 
-  // The name of whoever is signed in on this device (owner = "CocoX Owner").
-  // Persisted so a targeted forced video re-appears after a reload, before the
-  // visitor even logs back in.
-  const [currentUser, setCurrentUser] = useState<string | null>(
-    () =>
-      (typeof window !== "undefined" &&
-        localStorage.getItem("cocox_user")) ||
-      null,
-  );
-  const setUser = (name: string) => {
-    setCurrentUser(name);
-    try {
-      localStorage.setItem("cocox_user", name);
-    } catch {
-      // ignore storage failures
-    }
-  };
-
-  // Owner-forced video broadcast (shared via the DB poll). While videoActive is
-  // true, every targeted visitor sees the clip full screen with no way out.
-  const [videoActive, setVideoActive] = useState(false);
-  const [broadcastVideoId, setBroadcastVideoId] = useState<string | null>(null);
-  const [videoTarget, setVideoTarget] = useState<string | null>(null);
-  const [videoCaption, setVideoCaption] = useState<string | null>(null);
-  const forcedVideoRef = useRef<HTMLVideoElement>(null);
-
-  // Owner "cast a video" showcase modal.
-  const [showCaster, setShowCaster] = useState(false);
-  const [castVideoId, setCastVideoId] = useState<string>(BROADCAST_VIDEOS[0].id);
-  const [castTarget, setCastTarget] = useState<string>("everyone");
-  const [castCaption, setCastCaption] = useState<string>("You are an idiot");
-  const [knownUsers, setKnownUsers] = useState<string[]>([]);
-  const castPreviewRef = useRef<HTMLVideoElement>(null);
-
-  // Whether THIS visitor is currently caught by a forced video. Owners are
-  // exempt so they can still reach the controls to stop it.
-  const caughtByVideo =
-    videoActive &&
-    !isOwner &&
-    (videoTarget === "everyone" ||
-      (currentUser != null && videoTarget === currentUser));
-  const caughtVideoSrc = caughtByVideo
-    ? broadcastVideoSrc(broadcastVideoId)
-    : null;
-
   // What the iframe should currently show. Our own engines (uv/self) drive
   // their src from the address bar; external engines use their fixed URL.
   const currentSrc = isBrowserEngine(engine) ? selfSrc : engine.url ?? "";
@@ -214,17 +153,9 @@ export default function Home() {
     updateMode: boolean;
     audioToken: string | null;
     audioStopToken: string | null;
-    videoActive: boolean;
-    videoSrc: string | null;
-    videoTarget: string | null;
-    videoCaption: string | null;
   }) => {
     setAnnouncement(data.announcement ?? null);
     setUpdateMode(Boolean(data.updateMode));
-    setVideoActive(Boolean(data.videoActive));
-    setBroadcastVideoId(data.videoSrc ?? null);
-    setVideoTarget(data.videoTarget ?? null);
-    setVideoCaption(data.videoCaption ?? null);
     const token = data.audioToken ?? null;
     if (lastAudioTokenRef.current === undefined) {
       // First sync after load — establish a baseline, never play retroactively.
@@ -299,10 +230,6 @@ export default function Home() {
           updateMode: boolean;
           audioToken: string | null;
           audioStopToken: string | null;
-          videoActive: boolean;
-          videoSrc: string | null;
-          videoTarget: string | null;
-          videoCaption: string | null;
         };
         if (!active) return;
         applyState(data);
@@ -325,10 +252,6 @@ export default function Home() {
     updateMode?: boolean;
     audioToken?: string | null;
     audioStopToken?: string | null;
-    videoActive?: boolean;
-    videoSrc?: string | null;
-    videoTarget?: string | null;
-    videoCaption?: string | null;
   }) => {
     setOwnerBusy(true);
     try {
@@ -343,10 +266,6 @@ export default function Home() {
           updateMode: boolean;
           audioToken: string | null;
           audioStopToken: string | null;
-          videoActive: boolean;
-          videoSrc: string | null;
-          videoTarget: string | null;
-          videoCaption: string | null;
         };
         applyState(data);
       }
@@ -356,87 +275,6 @@ export default function Home() {
       setOwnerBusy(false);
     }
   };
-
-  // Report this account's presence so the owner's target picker can list it.
-  // Only logged-in visitors are recorded (owners report too, but the owner
-  // never targets themselves).
-  useEffect(() => {
-    if (!currentUser) return;
-    let active = true;
-    const ping = async () => {
-      try {
-        await fetch("/api/presence", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: currentUser }),
-        });
-      } catch {
-        // ignore; we retry on the next tick
-      }
-    };
-    void ping();
-    const id = window.setInterval(() => {
-      if (active) void ping();
-    }, 60000);
-    return () => {
-      active = false;
-      window.clearInterval(id);
-    };
-  }, [currentUser]);
-
-  // Drive the un-closable forced video: (re)start it whenever the broadcast
-  // becomes active or switches clips. Try sound first; if the browser blocks
-  // autoplay, fall back to muted and unmute on the visitor's first interaction
-  // (which they'll make trying to dismiss it).
-  useEffect(() => {
-    if (!caughtVideoSrc) return;
-    const v = forcedVideoRef.current;
-    if (!v) return;
-    let detached = false;
-    const tryUnmute = () => {
-      if (detached) return;
-      v.muted = false;
-      v.volume = 1;
-      void v.play().catch(() => undefined);
-      window.removeEventListener("pointerdown", tryUnmute);
-      window.removeEventListener("keydown", tryUnmute);
-      detached = true;
-    };
-    v.currentTime = 0;
-    v.muted = false;
-    v.volume = 1;
-    v.play().catch(() => {
-      // Autoplay with sound blocked — start muted, unmute on first gesture.
-      v.muted = true;
-      void v.play().catch(() => undefined);
-      window.addEventListener("pointerdown", tryUnmute);
-      window.addEventListener("keydown", tryUnmute);
-    });
-    return () => {
-      detached = true;
-      window.removeEventListener("pointerdown", tryUnmute);
-      window.removeEventListener("keydown", tryUnmute);
-    };
-  }, [caughtVideoSrc]);
-
-  // When the owner opens the caster, pull the current list of recent users.
-  useEffect(() => {
-    if (!showCaster) return;
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch("/api/users");
-        if (!res.ok) return;
-        const data = (await res.json()) as { users: string[] };
-        if (active) setKnownUsers(data.users ?? []);
-      } catch {
-        // ignore
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [showCaster]);
 
   // Play the secret video from the start whenever it's shown (Shift+.).
   useEffect(() => {
@@ -717,13 +555,11 @@ export default function Home() {
     if (pin === "1230") {
       setIsOwner(true);
       localStorage.setItem("cocox_owner", "1");
-      setUser("CocoX Owner");
       enterAsUser("Welcome back, CocoX Owner");
       return;
     }
     const account = loadAccounts().find((a) => a.pin === pin);
     if (account) {
-      setUser(account.name);
       enterAsUser(`Welcome back, ${account.name}`);
     } else {
       setPasswordError(true);
@@ -753,7 +589,6 @@ export default function Home() {
       return;
     }
     saveAccounts([...accounts, { name, pin }]);
-    setUser(name);
     enterAsUser(`Welcome, ${name}!`);
   };
 
@@ -762,21 +597,6 @@ export default function Home() {
       {/* Owner-triggered sound played for every visitor on the site at once */}
       <audio ref={audioRef} src={everyoneAudio} preload="auto" />
 
-      {/* Owner-forced video — shown full screen to targeted visitors with no way
-          to close it. It loops and reappears after a reload until the owner
-          stops the broadcast. Sits above every other layer. */}
-      {caughtVideoSrc && (
-        <div
-          className="fixed inset-0 z-[80] overflow-hidden bg-black"
-          data-testid="forced-video-overlay"
-        >
-          <BouncingVideoWindow
-            src={caughtVideoSrc}
-            caption={videoCaption}
-            videoRef={forcedVideoRef}
-          />
-        </div>
-      )}
       {/* Live announcement banner — broadcast by the owner, shown to everyone */}
       {announcement && announcement.trim() && (
         <div
@@ -1244,155 +1064,6 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      {/* Owner video caster — pick a clip + target, showcase it, then Show/Cancel */}
-      <AnimatePresence>
-        {showCaster && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-6"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setShowCaster(false);
-            }}
-            data-testid="caster-modal"
-          >
-            <motion.div
-              initial={{ scale: 0.92, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.92, opacity: 0 }}
-              transition={{ type: "spring", damping: 20, stiffness: 260 }}
-              className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-[#2a2d34] bg-[#1a1d24] p-5 shadow-2xl"
-            >
-              <p className="text-center text-sm font-bold text-[#f97316]">
-                Play a Video on Users
-              </p>
-
-              {/* Showcase preview of the selected clip */}
-              <div className="overflow-hidden rounded-xl border border-[#2a2d34] bg-black">
-                <video
-                  ref={castPreviewRef}
-                  key={castVideoId}
-                  src={broadcastVideoSrc(castVideoId) ?? undefined}
-                  className="h-44 w-full object-contain"
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  data-testid="caster-preview"
-                />
-              </div>
-
-              {/* Pick which clip */}
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#9aa0aa]">
-                  Video
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {BROADCAST_VIDEOS.map((v) => (
-                    <button
-                      key={v.id}
-                      onClick={() => setCastVideoId(v.id)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
-                        castVideoId === v.id
-                          ? "bg-[#f97316] text-white"
-                          : "border border-[#2a2d34] text-[#cccccc] hover:bg-[#0f1117]"
-                      }`}
-                      data-testid={`caster-video-${v.id}`}
-                    >
-                      {v.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Caption shown over the video */}
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#9aa0aa]">
-                  Message on screen
-                </p>
-                <input
-                  type="text"
-                  value={castCaption}
-                  onChange={(e) => setCastCaption(e.target.value)}
-                  placeholder="You are an idiot"
-                  className="w-full rounded-lg border border-[#2a2d34] bg-[#0f1117] px-3 py-2 text-sm text-white placeholder-[#666] outline-none focus:border-[#f97316]"
-                  data-testid="caster-caption"
-                />
-              </div>
-
-              {/* Pick who sees it */}
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#9aa0aa]">
-                  Send to
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => setCastTarget("everyone")}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
-                      castTarget === "everyone"
-                        ? "bg-[#f97316] text-white"
-                        : "border border-[#2a2d34] text-[#cccccc] hover:bg-[#0f1117]"
-                    }`}
-                    data-testid="caster-target-everyone"
-                  >
-                    Everyone
-                  </button>
-                  {knownUsers
-                    .filter((u) => u !== "CocoX Owner")
-                    .map((u) => (
-                      <button
-                        key={u}
-                        onClick={() => setCastTarget(u)}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
-                          castTarget === u
-                            ? "bg-[#f97316] text-white"
-                            : "border border-[#2a2d34] text-[#cccccc] hover:bg-[#0f1117]"
-                        }`}
-                        data-testid={`caster-target-${u}`}
-                      >
-                        {u}
-                      </button>
-                    ))}
-                </div>
-                {knownUsers.filter((u) => u !== "CocoX Owner").length === 0 && (
-                  <p className="mt-1.5 text-[11px] text-[#666]">
-                    No other signed-in users yet — only "Everyone" is available.
-                  </p>
-                )}
-              </div>
-
-              {/* Show / Cancel */}
-              <div className="mt-1 flex gap-3">
-                <button
-                  onClick={() => {
-                    void pushSiteState({
-                      videoActive: true,
-                      videoSrc: castVideoId,
-                      videoTarget: castTarget,
-                      videoCaption: castCaption.trim() || null,
-                    });
-                    setShowCaster(false);
-                  }}
-                  disabled={ownerBusy}
-                  className="flex-1 rounded-lg bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all disabled:opacity-50"
-                  data-testid="btn-caster-show"
-                >
-                  Show
-                </button>
-                <button
-                  onClick={() => setShowCaster(false)}
-                  className="flex-1 rounded-lg border border-[#2a2d34] bg-[#0f1117] py-3 text-sm font-semibold text-[#cccccc] hover:bg-[#15181f] active:scale-95 transition-all"
-                  data-testid="btn-caster-cancel"
-                >
-                  Cancel
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Hidden Panel */}
       <AnimatePresence>
         {isOpen && (
@@ -1571,28 +1242,6 @@ export default function Home() {
                 >
                   Cancel Audio
                 </button>
-                <button
-                  onClick={() => {
-                    setCastVideoId(BROADCAST_VIDEOS[0].id);
-                    setCastTarget("everyone");
-                    setShowCaster(true);
-                  }}
-                  disabled={ownerBusy}
-                  className="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-all shrink-0 disabled:opacity-50"
-                  data-testid="btn-cast-video"
-                >
-                  Play Video on Users
-                </button>
-                {videoActive && (
-                  <button
-                    onClick={() => void pushSiteState({ videoActive: false })}
-                    disabled={ownerBusy}
-                    className="rounded-full bg-red-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-600 active:scale-95 transition-all shrink-0 disabled:opacity-50"
-                    data-testid="btn-stop-video"
-                  >
-                    Stop Video
-                  </button>
-                )}
               </div>
             )}
 

@@ -21,10 +21,6 @@ async function readState(): Promise<{
   updateMode: boolean;
   audioToken: string | null;
   audioStopToken: string | null;
-  videoActive: boolean;
-  videoSrc: string | null;
-  videoTarget: string | null;
-  videoCaption: string | null;
 }> {
   const rows = await db
     .select()
@@ -36,10 +32,6 @@ async function readState(): Promise<{
     updateMode: row?.updateMode ?? false,
     audioToken: row?.audioToken ?? null,
     audioStopToken: row?.audioStopToken ?? null,
-    videoActive: row?.videoActive ?? false,
-    videoSrc: row?.videoSrc ?? null,
-    videoTarget: row?.videoTarget ?? null,
-    videoCaption: row?.videoCaption ?? null,
   };
 }
 
@@ -68,15 +60,6 @@ router.post("/site-state", async (req, res) => {
       body.audioStopToken !== undefined
         ? body.audioStopToken
         : current.audioStopToken,
-    videoActive:
-      body.videoActive !== undefined ? body.videoActive : current.videoActive,
-    videoSrc: body.videoSrc !== undefined ? body.videoSrc : current.videoSrc,
-    videoTarget:
-      body.videoTarget !== undefined ? body.videoTarget : current.videoTarget,
-    videoCaption:
-      body.videoCaption !== undefined
-        ? body.videoCaption
-        : current.videoCaption,
   };
 
   await db
@@ -87,10 +70,6 @@ router.post("/site-state", async (req, res) => {
       updateMode: next.updateMode,
       audioToken: next.audioToken,
       audioStopToken: next.audioStopToken,
-      videoActive: next.videoActive,
-      videoSrc: next.videoSrc,
-      videoTarget: next.videoTarget,
-      videoCaption: next.videoCaption,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
@@ -100,10 +79,6 @@ router.post("/site-state", async (req, res) => {
         updateMode: next.updateMode,
         audioToken: next.audioToken,
         audioStopToken: next.audioStopToken,
-        videoActive: next.videoActive,
-        videoSrc: next.videoSrc,
-        videoTarget: next.videoTarget,
-        videoCaption: next.videoCaption,
         updatedAt: new Date(),
       },
     });

@@ -25,11 +25,7 @@ export const GetSiteStateResponse = zod.object({
   "announcement": zod.string().nullable(),
   "updateMode": zod.boolean(),
   "audioToken": zod.string().nullable(),
-  "audioStopToken": zod.string().nullable(),
-  "videoActive": zod.boolean(),
-  "videoSrc": zod.string().nullable(),
-  "videoTarget": zod.string().nullable(),
-  "videoCaption": zod.string().nullable()
+  "audioStopToken": zod.string().nullable()
 })
 
 
@@ -42,44 +38,14 @@ export const UpdateSiteStateBody = zod.object({
   "announcement": zod.string().nullish(),
   "updateMode": zod.boolean().optional(),
   "audioToken": zod.string().nullish(),
-  "audioStopToken": zod.string().nullish(),
-  "videoActive": zod.boolean().optional(),
-  "videoSrc": zod.string().nullish(),
-  "videoTarget": zod.string().nullish(),
-  "videoCaption": zod.string().nullish()
+  "audioStopToken": zod.string().nullish()
 })
 
 export const UpdateSiteStateResponse = zod.object({
   "announcement": zod.string().nullable(),
   "updateMode": zod.boolean(),
   "audioToken": zod.string().nullable(),
-  "audioStopToken": zod.string().nullable(),
-  "videoActive": zod.boolean(),
-  "videoSrc": zod.string().nullable(),
-  "videoTarget": zod.string().nullable(),
-  "videoCaption": zod.string().nullable()
-})
-
-
-/**
- * Logged-in clients upsert their account name so the owner can target them.
- * @summary Report account presence
- */
-export const ReportPresenceBody = zod.object({
-  "name": zod.string()
-})
-
-export const ReportPresenceResponse = zod.object({
-  "ok": zod.boolean()
-})
-
-
-/**
- * Returns account names seen recently, for the owner's video target picker.
- * @summary List recently seen accounts
- */
-export const ListUsersResponse = zod.object({
-  "users": zod.array(zod.string())
+  "audioStopToken": zod.string().nullable()
 })
 
 

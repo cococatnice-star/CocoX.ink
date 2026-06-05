@@ -12,8 +12,6 @@ tags:
     description: Health operations
   - name: site
     description: Site-wide owner-controlled state
-  - name: users
-    description: Lightweight account presence registry
 paths:
   /healthz:
     get:
@@ -65,38 +63,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /presence:
-    post:
-      operationId: reportPresence
-      tags: [users]
-      summary: Report account presence
-      description: Logged-in clients upsert their account name so the owner can target them.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PresenceUpdate"
-      responses:
-        "200":
-          description: Recorded
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PresenceResponse"
-  /users:
-    get:
-      operationId: listUsers
-      tags: [users]
-      summary: List recently seen accounts
-      description: Returns account names seen recently, for the owner's video target picker.
-      responses:
-        "200":
-          description: Recent users
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UsersResponse"
 components:
   schemas:
     HealthStatus:
@@ -123,29 +89,11 @@ components:
           type:
             - string
             - "null"
-        videoActive:
-          type: boolean
-        videoSrc:
-          type:
-            - string
-            - "null"
-        videoTarget:
-          type:
-            - string
-            - "null"
-        videoCaption:
-          type:
-            - string
-            - "null"
       required:
         - announcement
         - updateMode
         - audioToken
         - audioStopToken
-        - videoActive
-        - videoSrc
-        - videoTarget
-        - videoCaption
     SiteStateUpdate:
       type: object
       properties:
@@ -165,20 +113,6 @@ components:
           type:
             - string
             - "null"
-        videoActive:
-          type: boolean
-        videoSrc:
-          type:
-            - string
-            - "null"
-        videoTarget:
-          type:
-            - string
-            - "null"
-        videoCaption:
-          type:
-            - string
-            - "null"
       required:
         - password
     ErrorResponse:
@@ -188,27 +122,4 @@ components:
           type: string
       required:
         - error
-    PresenceUpdate:
-      type: object
-      properties:
-        name:
-          type: string
-      required:
-        - name
-    PresenceResponse:
-      type: object
-      properties:
-        ok:
-          type: boolean
-      required:
-        - ok
-    UsersResponse:
-      type: object
-      properties:
-        users:
-          type: array
-          items:
-            type: string
-      required:
-        - users
 

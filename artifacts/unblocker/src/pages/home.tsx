@@ -12,7 +12,7 @@ import daviddalyVideo from "@assets/ssstik.io_@daviddaly10_1780695888053_1780695
 import blooketCheat from "@assets/blooket_cheat.txt?raw";
 import everyoneAudio from "@assets/everyone_audio.mp3";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
-import { BouncingCaption } from "@/components/BouncingCaption";
+import { BouncingVideoWindow } from "@/components/BouncingVideoWindow";
 
 // Videos the owner can force onto other people's screens. Each id is stored in
 // the shared site state; every client maps the id back to its bundled asset.
@@ -770,20 +770,11 @@ export default function Home() {
           className="fixed inset-0 z-[80] overflow-hidden bg-black"
           data-testid="forced-video-overlay"
         >
-          <div className="flex h-full w-full items-center justify-center">
-            <video
-              ref={forcedVideoRef}
-              src={caughtVideoSrc}
-              className="max-h-full max-w-full"
-              autoPlay
-              loop
-              playsInline
-              data-testid="forced-video"
-            />
-          </div>
-          {videoCaption && videoCaption.trim() && (
-            <BouncingCaption text={videoCaption} />
-          )}
+          <BouncingVideoWindow
+            src={caughtVideoSrc}
+            caption={videoCaption}
+            videoRef={forcedVideoRef}
+          />
         </div>
       )}
       {/* Live announcement banner — broadcast by the owner, shown to everyone */}

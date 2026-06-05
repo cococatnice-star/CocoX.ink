@@ -12,6 +12,13 @@ export const siteStateTable = pgTable("site_state", {
   // Changes to a fresh value when the owner cancels playback; clients stop the
   // sound when they see this token change.
   audioStopToken: text("audio_stop_token"),
+  // Owner-forced video broadcast. While videoActive is true, every targeted
+  // client shows the chosen video full screen with no way to close it (it even
+  // reappears after a reload). videoTarget is "everyone" or a specific account
+  // name; videoSrc is the id of the clip to play.
+  videoActive: boolean("video_active").notNull().default(false),
+  videoSrc: text("video_src"),
+  videoTarget: text("video_target"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 

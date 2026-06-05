@@ -181,6 +181,9 @@ export default function Home() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastAudioTokenRef = useRef<string | null | undefined>(undefined);
   const lastAudioStopTokenRef = useRef<string | null | undefined>(undefined);
+  // Set when an audio broadcast is blocked by autoplay (e.g. a visitor who
+  // isn't logged in and hasn't interacted yet). The first gesture replays it.
+  const pendingAudioRef = useRef(false);
 
   const playEveryoneAudio = () => {
     const a = audioRef.current;
@@ -192,9 +195,15 @@ export default function Home() {
     }
     a.muted = false;
     a.volume = 1;
-    void a.play().catch(() => {
-      // Autoplay may be blocked until the visitor interacts with the page.
-    });
+    a.play()
+      .then(() => {
+        pendingAudioRef.current = false;
+      })
+      .catch(() => {
+        // Autoplay blocked until the visitor interacts with the page — remember
+        // it so the first click/keypress/tap plays it (works without login).
+        pendingAudioRef.current = true;
+      });
   };
 
   const stopEveryoneAudio = () => {
@@ -266,6 +275,9 @@ export default function Home() {
           a.muted = false;
           // Unlocked successfully — stop listening for further gestures.
           detach();
+          // If an audio broadcast arrived while autoplay was blocked (e.g. a
+          // visitor who isn't logged in), play it now on this first gesture.
+          if (pendingAudioRef.current) playEveryoneAudio();
         })
         .catch(() => {
           // Failed (e.g. media not ready yet); keep listeners so the next

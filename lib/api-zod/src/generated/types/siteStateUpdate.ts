@@ -20,4 +20,6 @@ export interface SiteStateUpdate {
   videoSrc?: string | null;
   /** @nullable */
   videoTarget?: string | null;
+  /** @nullable */
+  videoCaption?: string | null;
 }

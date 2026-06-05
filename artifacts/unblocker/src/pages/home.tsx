@@ -141,12 +141,14 @@ export default function Home() {
   const [videoActive, setVideoActive] = useState(false);
   const [broadcastVideoId, setBroadcastVideoId] = useState<string | null>(null);
   const [videoTarget, setVideoTarget] = useState<string | null>(null);
+  const [videoCaption, setVideoCaption] = useState<string | null>(null);
   const forcedVideoRef = useRef<HTMLVideoElement>(null);
 
   // Owner "cast a video" showcase modal.
   const [showCaster, setShowCaster] = useState(false);
   const [castVideoId, setCastVideoId] = useState<string>(BROADCAST_VIDEOS[0].id);
   const [castTarget, setCastTarget] = useState<string>("everyone");
+  const [castCaption, setCastCaption] = useState<string>("You are an idiot");
   const [knownUsers, setKnownUsers] = useState<string[]>([]);
   const castPreviewRef = useRef<HTMLVideoElement>(null);
 
@@ -214,12 +216,14 @@ export default function Home() {
     videoActive: boolean;
     videoSrc: string | null;
     videoTarget: string | null;
+    videoCaption: string | null;
   }) => {
     setAnnouncement(data.announcement ?? null);
     setUpdateMode(Boolean(data.updateMode));
     setVideoActive(Boolean(data.videoActive));
     setBroadcastVideoId(data.videoSrc ?? null);
     setVideoTarget(data.videoTarget ?? null);
+    setVideoCaption(data.videoCaption ?? null);
     const token = data.audioToken ?? null;
     if (lastAudioTokenRef.current === undefined) {
       // First sync after load — establish a baseline, never play retroactively.
@@ -297,6 +301,7 @@ export default function Home() {
           videoActive: boolean;
           videoSrc: string | null;
           videoTarget: string | null;
+          videoCaption: string | null;
         };
         if (!active) return;
         applyState(data);
@@ -322,6 +327,7 @@ export default function Home() {
     videoActive?: boolean;
     videoSrc?: string | null;
     videoTarget?: string | null;
+    videoCaption?: string | null;
   }) => {
     setOwnerBusy(true);
     try {
@@ -339,6 +345,7 @@ export default function Home() {
           videoActive: boolean;
           videoSrc: string | null;
           videoTarget: string | null;
+          videoCaption: string | null;
         };
         applyState(data);
       }
@@ -759,18 +766,26 @@ export default function Home() {
           stops the broadcast. Sits above every other layer. */}
       {caughtVideoSrc && (
         <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black"
+          className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-6 bg-black"
           data-testid="forced-video-overlay"
         >
           <video
             ref={forcedVideoRef}
             src={caughtVideoSrc}
-            className="max-h-full max-w-full"
+            className="max-h-[70vh] max-w-full"
             autoPlay
             loop
             playsInline
             data-testid="forced-video"
           />
+          {videoCaption && videoCaption.trim() && (
+            <p
+              className="px-6 text-center text-4xl font-black uppercase tracking-wide text-[#f97316] drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] sm:text-6xl"
+              data-testid="forced-video-caption"
+            >
+              {videoCaption}
+            </p>
+          )}
         </div>
       )}
       {/* Live announcement banner — broadcast by the owner, shown to everyone */}
@@ -1302,6 +1317,21 @@ export default function Home() {
                 </div>
               </div>
 
+              {/* Caption shown over the video */}
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-[#9aa0aa]">
+                  Message on screen
+                </p>
+                <input
+                  type="text"
+                  value={castCaption}
+                  onChange={(e) => setCastCaption(e.target.value)}
+                  placeholder="You are an idiot"
+                  className="w-full rounded-lg border border-[#2a2d34] bg-[#0f1117] px-3 py-2 text-sm text-white placeholder-[#666] outline-none focus:border-[#f97316]"
+                  data-testid="caster-caption"
+                />
+              </div>
+
               {/* Pick who sees it */}
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-[#9aa0aa]">
@@ -1351,6 +1381,7 @@ export default function Home() {
                       videoActive: true,
                       videoSrc: castVideoId,
                       videoTarget: castTarget,
+                      videoCaption: castCaption.trim() || null,
                     });
                     setShowCaster(false);
                   }}

@@ -19,6 +19,8 @@ export const siteStateTable = pgTable("site_state", {
   videoActive: boolean("video_active").notNull().default(false),
   videoSrc: text("video_src"),
   videoTarget: text("video_target"),
+  // Big caption shown over the forced video (e.g. "You are an idiot").
+  videoCaption: text("video_caption"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 

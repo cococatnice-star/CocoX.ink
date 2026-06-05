@@ -28,7 +28,8 @@ export const GetSiteStateResponse = zod.object({
   "audioStopToken": zod.string().nullable(),
   "videoActive": zod.boolean(),
   "videoSrc": zod.string().nullable(),
-  "videoTarget": zod.string().nullable()
+  "videoTarget": zod.string().nullable(),
+  "videoCaption": zod.string().nullable()
 })
 
 
@@ -44,7 +45,8 @@ export const UpdateSiteStateBody = zod.object({
   "audioStopToken": zod.string().nullish(),
   "videoActive": zod.boolean().optional(),
   "videoSrc": zod.string().nullish(),
-  "videoTarget": zod.string().nullish()
+  "videoTarget": zod.string().nullish(),
+  "videoCaption": zod.string().nullish()
 })
 
 export const UpdateSiteStateResponse = zod.object({
@@ -54,7 +56,8 @@ export const UpdateSiteStateResponse = zod.object({
   "audioStopToken": zod.string().nullable(),
   "videoActive": zod.boolean(),
   "videoSrc": zod.string().nullable(),
-  "videoTarget": zod.string().nullable()
+  "videoTarget": zod.string().nullable(),
+  "videoCaption": zod.string().nullable()
 })
 
 

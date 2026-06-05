@@ -22,6 +22,8 @@ export interface SiteState {
   videoSrc: string | null;
   /** @nullable */
   videoTarget: string | null;
+  /** @nullable */
+  videoCaption: string | null;
 }
 
 export interface SiteStateUpdate {
@@ -38,6 +40,8 @@ export interface SiteStateUpdate {
   videoSrc?: string | null;
   /** @nullable */
   videoTarget?: string | null;
+  /** @nullable */
+  videoCaption?: string | null;
 }
 
 export interface ErrorResponse {

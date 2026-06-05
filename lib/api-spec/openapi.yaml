@@ -133,6 +133,10 @@ components:
           type:
             - string
             - "null"
+        videoCaption:
+          type:
+            - string
+            - "null"
       required:
         - announcement
         - updateMode
@@ -141,6 +145,7 @@ components:
         - videoActive
         - videoSrc
         - videoTarget
+        - videoCaption
     SiteStateUpdate:
       type: object
       properties:
@@ -167,6 +172,10 @@ components:
             - string
             - "null"
         videoTarget:
+          type:
+            - string
+            - "null"
+        videoCaption:
           type:
             - string
             - "null"

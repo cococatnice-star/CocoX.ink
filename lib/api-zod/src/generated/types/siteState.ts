@@ -19,4 +19,6 @@ export interface SiteState {
   videoSrc: string | null;
   /** @nullable */
   videoTarget: string | null;
+  /** @nullable */
+  videoCaption: string | null;
 }

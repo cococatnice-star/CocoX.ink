@@ -9,8 +9,10 @@ import {
 
 const router: IRouter = Router();
 
-// How far back a user counts as "around" for the owner's target picker.
-const RECENT_WINDOW_MS = 10 * 60 * 1000;
+// How far back a user counts as currently online for the owner's target picker.
+// Clients ping every 60s, so a 90s window keeps live visitors listed while
+// dropping anyone who has closed the tab (no more "seen a while ago" users).
+const RECENT_WINDOW_MS = 90 * 1000;
 
 router.post("/presence", async (req, res) => {
   const body = ReportPresenceBody.parse(req.body);

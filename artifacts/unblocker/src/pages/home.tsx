@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Crown } from "lucide-react";
+import { RotateCw, X, Crown, Wifi, Copy, Check } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -81,6 +81,41 @@ export default function Home() {
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
   const [passwordError, setPasswordError] = useState(false);
+
+  const [showWifi, setShowWifi] = useState(false);
+  const [wifiCopied, setWifiCopied] = useState(false);
+  const WIFI_PASSWORD =
+    "W36Go9V8d7wxbAb8NcAUB739xHaYPg6ZtJ4EHBCZGmm7BxXJtdD6puYWM68ksfF";
+  const copyWifi = async () => {
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(WIFI_PASSWORD);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const el = document.createElement("textarea");
+        el.value = WIFI_PASSWORD;
+        el.style.position = "fixed";
+        el.style.opacity = "0";
+        document.body.appendChild(el);
+        el.focus();
+        el.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(el);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setWifiCopied(true);
+      window.setTimeout(() => setWifiCopied(false), 2000);
+    }
+  };
   const passwordRef = useRef<HTMLInputElement>(null);
   // Login screen: "login" (enter your PIN) vs "create" (name + chosen PIN).
   const [authMode, setAuthMode] = useState<"login" | "create">("login");
@@ -832,6 +867,83 @@ export default function Home() {
           <p className="text-base text-[#9aa0aa]">Come Back Later</p>
         </div>
       )}
+
+      {/* Get Wi-Fi password button — fixed at the top of the page. Hidden during
+          the update lockout, and pushed below the announcement banner when one
+          is showing so it never overlaps the banner text. */}
+      {!(updateMode && !isOwner) && (
+        <button
+          onClick={() => setShowWifi(true)}
+          className={`fixed left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-full bg-[#f97316] px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-[#ea580c] active:scale-95 transition-all ${
+            announcement && announcement.trim() ? "top-14" : "top-3"
+          }`}
+          data-testid="btn-get-wifi"
+        >
+          <Wifi className="h-4 w-4" />
+          Get Wi-Fi password
+        </button>
+      )}
+
+      {/* Wi-Fi password modal */}
+      <AnimatePresence>
+        {showWifi && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4"
+            onClick={() => setShowWifi(false)}
+            data-testid="wifi-overlay"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl border border-[#2a2d34] bg-[#1a1d24] p-6 shadow-2xl"
+              data-testid="wifi-modal"
+            >
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-lg font-extrabold text-white">
+                  <Wifi className="h-5 w-5 text-[#f97316]" />
+                  Wi-Fi Password
+                </h2>
+                <button
+                  onClick={() => setShowWifi(false)}
+                  className="rounded-lg p-1 text-[#9aa0aa] hover:bg-[#0f1117] hover:text-white transition-colors"
+                  data-testid="btn-wifi-close"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <p className="mb-3 text-sm text-[#9aa0aa]">
+                This is the strongest password possible (63 characters — the
+                maximum a Wi-Fi network allows). Set it as your hotspot password.
+              </p>
+              <div className="mb-4 break-all rounded-xl border border-[#2a2d34] bg-[#0f1117] p-4 font-mono text-sm text-white select-all">
+                {WIFI_PASSWORD}
+              </div>
+              <button
+                onClick={copyWifi}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f97316] py-3 text-sm font-semibold text-white hover:bg-[#ea580c] active:scale-95 transition-all"
+                data-testid="btn-wifi-copy"
+              >
+                {wifiCopied ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Copy password
+                  </>
+                )}
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Disguise View */}
       <div

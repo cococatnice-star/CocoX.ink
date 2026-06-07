@@ -85,7 +85,7 @@ export default function Home() {
   const [showWifi, setShowWifi] = useState(false);
   const [wifiCopied, setWifiCopied] = useState(false);
   const WIFI_PASSWORD =
-    "W36Go9V8d7wxbAb8NcAUB739xHaYPg6ZtJ4EHBCZGmm7BxXJtdD6puYWM68ksfF";
+    "CocoXontopFrontierOpticfibercablebestinternetFastSecure2026Coco";
   const copyWifi = async () => {
     let ok = false;
     try {

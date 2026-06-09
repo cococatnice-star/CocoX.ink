@@ -1,2 +1,3 @@
 - [Unblocker site proxy](unblocker-proxy.md) — embedded-browser proxy at /api/proxy strips frame/CSP headers; SSRF defenses (private-IP block + per-redirect re-validation) are mandatory.
+- [CocoXhub script management](cocoxhub-management.md) — list/kick Roblox players via /api/CocoXhub/admin/* using x-admin-key header (COCOX_ADMIN_KEY shared env var); operate on prod cocox.wtf.
 - [Unblocker owner panel](unblocker-owner-panel.md) — owner site-wide broadcasts (announcement banner, audio token, forced-video prank) + presence/targeting + "updating" lockout; cross-instance state MUST be DB+polling (autoscale), owner password intentionally public, Shift+@ lockout escape hatch.

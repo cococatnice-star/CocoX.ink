@@ -1,7 +1,58 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
+import { desc, eq, or, sql } from "drizzle-orm";
+import { db, scriptUsersTable } from "@workspace/db";
 import cocoxHubScript from "../assets/cocoxhub.lua";
 
 const router: IRouter = Router();
+
+// Public base used by the in-game guard to phone home. The script is fetched
+// from the deployed domain, so we point the guard at it directly.
+const PUBLIC_BASE = "https://cocox.wtf";
+
+// Prepended to the served Lua. On launch it reports the executing Roblox
+// player's UserId + name to /auth and, if that player has been blocked by the
+// owner, kicks them out of the game before the rest of the script runs. Any
+// network/parse failure fails open so the script still works for everyone else.
+const authPreamble = `local function __cocoxGuard()
+    local Players = game:GetService("Players")
+    local HttpService = game:GetService("HttpService")
+    local lp = Players.LocalPlayer
+    local tries = 0
+    while not lp and tries < 50 do
+        task.wait(0.1)
+        lp = Players.LocalPlayer
+        tries = tries + 1
+    end
+    if not lp then return true end
+    local url = "${PUBLIC_BASE}/api/CocoXhub/auth?uid="..tostring(lp.UserId).."&name="..HttpService:UrlEncode(lp.Name)
+    local ok, res = pcall(function() return game:HttpGet(url) end)
+    if not ok or not res then return true end
+    local good, data = pcall(function() return HttpService:JSONDecode(res) end)
+    if not good or type(data) ~= "table" then return true end
+    if data.blocked then
+        lp:Kick(data.message or "You have been blocked from CocoX Hub.")
+        return false
+    end
+    return true
+end
+if not __cocoxGuard() then return end
+`;
+
+// Admin endpoints are guarded by COCOX_ADMIN_KEY (a shared env var). Returns
+// true when the request is authorized, otherwise writes the error response.
+function requireAdmin(req: Request, res: Response): boolean {
+  const key = process.env.COCOX_ADMIN_KEY;
+  if (!key) {
+    res.status(503).json({ error: "admin disabled: COCOX_ADMIN_KEY not set" });
+    return false;
+  }
+  const provided = req.get("x-admin-key") ?? "";
+  if (provided !== key) {
+    res.status(401).json({ error: "unauthorized" });
+    return false;
+  }
+  return true;
+}
 
 // Branded "protected" page shown when the hub URL is opened in a browser.
 const protectedPage = `<!DOCTYPE html>
@@ -95,7 +146,91 @@ router.get("/CocoXhub", (req, res) => {
     return;
   }
 
-  res.type("text/plain").send(cocoxHubScript);
+  res.type("text/plain").send(authPreamble + "\n" + cocoxHubScript);
+});
+
+// Called by the in-game guard on launch: records the player and reports whether
+// they are blocked. GET (so plain game:HttpGet works) with uid + name query.
+router.get("/CocoXhub/auth", async (req, res) => {
+  const uid = String(req.query.uid ?? "").trim();
+  const name = String(req.query.name ?? "").trim() || "Unknown";
+  if (!uid) {
+    res.json({ blocked: false });
+    return;
+  }
+
+  const rows = await db
+    .insert(scriptUsersTable)
+    .values({ userId: uid, username: name, runCount: 1, lastSeenAt: new Date() })
+    .onConflictDoUpdate({
+      target: scriptUsersTable.userId,
+      set: {
+        username: name,
+        lastSeenAt: new Date(),
+        runCount: sql`${scriptUsersTable.runCount} + 1`,
+      },
+    })
+    .returning();
+
+  const blocked = rows[0]?.blocked ?? false;
+  res.json({
+    blocked,
+    message: blocked ? "You have been blocked from CocoX Hub." : undefined,
+  });
+});
+
+// --- Owner-only management endpoints (guarded by COCOX_ADMIN_KEY) ---
+
+// List everyone who has run the script, most recent first.
+router.get("/CocoXhub/admin/users", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const rows = await db
+    .select()
+    .from(scriptUsersTable)
+    .orderBy(desc(scriptUsersTable.lastSeenAt));
+  res.json({ users: rows });
+});
+
+// Block a player by Roblox UserId or username (case-insensitive).
+router.post("/CocoXhub/admin/block", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const target = String(req.body?.target ?? "").trim();
+  if (!target) {
+    res.status(400).json({ error: "target required" });
+    return;
+  }
+  const rows = await db
+    .update(scriptUsersTable)
+    .set({ blocked: true })
+    .where(
+      or(
+        eq(scriptUsersTable.userId, target),
+        sql`lower(${scriptUsersTable.username}) = lower(${target})`,
+      ),
+    )
+    .returning();
+  res.json({ blocked: rows });
+});
+
+// Unblock a player by Roblox UserId or username (case-insensitive).
+router.post("/CocoXhub/admin/unblock", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const target = String(req.body?.target ?? "").trim();
+  if (!target) {
+    res.status(400).json({ error: "target required" });
+    return;
+  }
+  const rows = await db
+    .update(scriptUsersTable)
+    .set({ blocked: false })
+    .where(
+      or(
+        eq(scriptUsersTable.userId, target),
+        sql`lower(${scriptUsersTable.username}) = lower(${target})`,
+      ),
+    )
+    .returning();
+  res.json({ unblocked: rows });
 });
 
 export default router;

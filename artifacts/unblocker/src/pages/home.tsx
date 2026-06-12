@@ -32,27 +32,32 @@ const broadcastVideoSrc = (id: string | null): string | null =>
 
 // Proxy "engines".
 //
-// "uv" (CocoX) is our OWN self-hosted Ultraviolet proxy: a service worker +
-// Bare server, all on this same domain (/api/uv, /api/bare). It rewrites deep
-// JS and carries cookies, so heavy SPAs like YouTube work. "self" (CocoX Lite)
-// is our lighter server-side regex proxy (/api/proxy) — a fallback for simple
-// pages. Both route through our domain, so the school filter only ever sees
-// our domain. The rest are third-party hosted proxies on their own domains
-// (which a school filter can independently block). kahoot.cc/kiwi deep-links
-// past its PIN gate (PIN 0000).
+// "self" (CocoX Lite) is our lighter server-side regex proxy (/api/proxy) — it
+// routes through our own domain, so the school filter only ever sees our domain.
+// "youtube" is a cookie-free YouTube watcher: it plays videos and runs searches
+// through youtube-nocookie.com's embed player, which sets no tracking cookies.
+// "uv" (CocoX) is our self-hosted Ultraviolet proxy (service worker + Bare
+// server on /api/uv, /api/bare). It still powers the Blooket feature, but it's
+// no longer offered as a user-selectable engine. The rest are third-party hosted
+// proxies on their own domains (which a school filter can independently block).
+// kahoot.cc/kiwi deep-links past its PIN gate (PIN 0000).
 type Engine = {
   id: string;
   label: string;
-  kind: "uv" | "self" | "external";
+  kind: "uv" | "self" | "youtube" | "external";
   url?: string;
 };
 const ENGINES: Engine[] = [
-  { id: "uv", label: "CocoX", kind: "uv" },
   { id: "self", label: "CocoX Lite", kind: "self" },
+  { id: "yt", label: "YouTube", kind: "youtube" },
   { id: "kiwi", label: "Kiwi", kind: "external", url: "https://kahoot.cc/kiwi.html" },
   { id: "croxy", label: "Croxy", kind: "external", url: "https://www.croxyproxy.com" },
   { id: "invisi", label: "Invisi", kind: "external", url: "https://invisiproxy.com" },
 ];
+
+// The Ultraviolet engine is no longer in the selectable list, but Blooket still
+// drives the iframe through it (same-origin, so the cheat script can be injected).
+const UV_ENGINE: Engine = { id: "uv", label: "CocoX", kind: "uv" };
 
 // VPN location picker. The selection is a region/status indicator layered on top
 // of the real proxy (which does the actual unblocking) — we don't run servers in
@@ -145,7 +150,33 @@ const detectGoGuardian = async (): Promise<boolean> => {
 
 // True for the engines we host that drive their iframe from the address bar.
 const isBrowserEngine = (e: Engine): boolean =>
-  e.kind === "uv" || e.kind === "self";
+  e.kind === "uv" || e.kind === "self" || e.kind === "youtube";
+
+// Pull a YouTube video id out of any common link shape (or a bare 11-char id).
+const extractYouTubeId = (v: string): string | null => {
+  const patterns = [
+    /youtube\.com\/watch\?(?:.*&)?v=([\w-]{11})/i,
+    /youtu\.be\/([\w-]{11})/i,
+    /youtube\.com\/embed\/([\w-]{11})/i,
+    /youtube\.com\/shorts\/([\w-]{11})/i,
+  ];
+  for (const p of patterns) {
+    const m = v.match(p);
+    if (m) return m[1];
+  }
+  return /^[\w-]{11}$/.test(v) ? v : null;
+};
+
+// Turn a link, video id, or search query into a cookie-free youtube-nocookie
+// embed URL. A recognized video plays directly; anything else runs as a search
+// playlist inside the embed player — both without tracking cookies.
+const toYouTubeEmbed = (input: string): string => {
+  const v = input.trim();
+  if (!v) return "";
+  const id = extractYouTubeId(v);
+  if (id) return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+  return `https://www.youtube-nocookie.com/embed?listType=search&list=${encodeURIComponent(v)}`;
+};
 
 // Turn what the user typed into a proxied URL for the lite regex engine. Full
 // URLs and bare domains go straight through; anything else becomes a DuckDuckGo
@@ -784,6 +815,9 @@ export default function Home() {
         setLoadFailed(true);
         return;
       }
+    } else if (engine.kind === "youtube") {
+      nextSrc = toYouTubeEmbed(address);
+      if (!nextSrc) return;
     } else {
       nextSrc = toProxied(address);
       if (!nextSrc) return;
@@ -797,10 +831,8 @@ export default function Home() {
 
   // Open Blooket through our own UV engine (same-origin, so we can inject later).
   const openBlooket = async () => {
-    const uvEngine = ENGINES.find((e) => e.id === "uv");
-    if (!uvEngine) return;
     const token = ++navToken.current;
-    setEngine(uvEngine);
+    setEngine(UV_ENGINE);
     setAddress("blooket.com");
     armLoad();
     try {
@@ -1803,6 +1835,9 @@ export default function Home() {
                     {eng.label}
                   </option>
                 ))}
+                {engine.kind === "uv" && (
+                  <option value="uv">{UV_ENGINE.label}</option>
+                )}
               </select>
 
               {isBrowserEngine(engine) ? (
@@ -1816,7 +1851,11 @@ export default function Home() {
                   <input
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    placeholder="Search or enter a website"
+                    placeholder={
+                      engine.kind === "youtube"
+                        ? "Search YouTube or paste a video link"
+                        : "Search or enter a website"
+                    }
                     className="flex-1 min-w-0 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary"
                     data-testid="input-address"
                     autoComplete="off"
@@ -2011,10 +2050,13 @@ export default function Home() {
               />
               {showStartHint && !loading && !loadFailed && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
-                  <span className="text-2xl font-extrabold text-primary">CocoX</span>
+                  <span className="text-2xl font-extrabold text-primary">
+                    {engine.kind === "youtube" ? "YouTube" : "CocoX"}
+                  </span>
                   <p className="text-sm text-muted-foreground max-w-xs" data-testid="start-hint">
-                    Type a website or search above and press Enter. Everything
-                    loads through this site's own address.
+                    {engine.kind === "youtube"
+                      ? "Search YouTube or paste a video link above and press Enter. Videos play cookie-free."
+                      : "Type a website or search above and press Enter. Everything loads through this site's own address."}
                   </p>
                 </div>
               )}

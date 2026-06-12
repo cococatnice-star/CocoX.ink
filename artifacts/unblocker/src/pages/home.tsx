@@ -1,5 +1,14 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Crown, Wifi, Copy, Check, Globe } from "lucide-react";
+import {
+  RotateCw,
+  X,
+  Crown,
+  Wifi,
+  Copy,
+  Check,
+  Globe,
+  AlertTriangle,
+} from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -87,6 +96,62 @@ const loadVpnCountry = (): VpnCountry | null => {
   }
 };
 
+// Best-effort GoGuardian detection. Browsers do NOT expose an installed-extension
+// list to web pages, so this can't be 100% reliable. We combine two signals:
+//   1) probe known GoGuardian extension IDs for a loadable (web-accessible) image
+//   2) scan the DOM for elements/frames GoGuardian injects into pages
+// Either positive signal counts as "on".
+const GOGUARDIAN_EXT_IDS = [
+  "haldlgldplgnggkjaafhelgiaglafanh", // GoGuardian
+  "jfbecfmiegcjddenjhlbhlikcbfmnafd", // GoGuardian (alt build)
+];
+const GOGUARDIAN_PROBE_RESOURCES = [
+  "icon-128.png",
+  "icon128.png",
+  "icons/icon-128.png",
+  "icons/icon128.png",
+  "images/icon-128.png",
+  "images/icon128.png",
+  "logo.png",
+];
+
+const probeExtensionResource = (url: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const done = (v: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(v);
+    };
+    img.onload = () => done(true);
+    img.onerror = () => done(false);
+    img.src = url;
+    window.setTimeout(() => done(false), 1200);
+  });
+
+const detectGoGuardianDom = (): boolean => {
+  try {
+    return !!document.querySelector(
+      '[id*="goguardian" i],[class*="goguardian" i],iframe[src*="goguardian" i],script[src*="goguardian" i],iframe[src*="goguardian.com" i]',
+    );
+  } catch {
+    return false;
+  }
+};
+
+const detectGoGuardian = async (): Promise<boolean> => {
+  if (detectGoGuardianDom()) return true;
+  const probes: Promise<boolean>[] = [];
+  for (const id of GOGUARDIAN_EXT_IDS) {
+    for (const res of GOGUARDIAN_PROBE_RESOURCES) {
+      probes.push(probeExtensionResource(`chrome-extension://${id}/${res}`));
+    }
+  }
+  const results = await Promise.all(probes);
+  return results.some(Boolean);
+};
+
 // True for the engines we host that drive their iframe from the address bar.
 const isBrowserEngine = (e: Engine): boolean =>
   e.kind === "uv" || e.kind === "self";
@@ -117,6 +182,17 @@ export default function Home() {
 
   const [showWifi, setShowWifi] = useState(false);
   const [wifiCopied, setWifiCopied] = useState(false);
+
+  const [showGoGuardian, setShowGoGuardian] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void detectGoGuardian().then((found) => {
+      if (active && found) setShowGoGuardian(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [showVpn, setShowVpn] = useState(false);
   const [vpnConnecting, setVpnConnecting] = useState<string | null>(null);
@@ -1021,6 +1097,72 @@ export default function Home() {
                   </>
                 )}
               </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* GoGuardian detection warning */}
+      <AnimatePresence>
+        {showGoGuardian && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 px-4"
+            data-testid="goguardian-overlay"
+          >
+            <motion.div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="gg-title"
+              initial={{ scale: 0.9, y: 12, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              exit={{ scale: 0.9, y: 12, opacity: 0 }}
+              transition={{ type: "spring", damping: 22, stiffness: 260 }}
+              className="w-full max-w-sm overflow-hidden rounded-2xl border border-red-500/40 bg-[#1a1d24] shadow-2xl"
+              data-testid="goguardian-modal"
+            >
+              <div className="flex flex-col items-center gap-3 p-6 text-center">
+                <motion.div
+                  animate={{ scale: [1, 1.12, 1] }}
+                  transition={{ repeat: Infinity, duration: 1.6 }}
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500/15"
+                >
+                  <AlertTriangle className="h-7 w-7 text-red-400" />
+                </motion.div>
+                <h2
+                  id="gg-title"
+                  className="text-lg font-extrabold text-white"
+                >
+                  GoGuardian Is On
+                </h2>
+                <p className="text-sm text-[#c7ccd4]">
+                  Are You Sure You Are Going To Stay Here?
+                </p>
+                <div className="mt-2 flex w-full gap-2">
+                  <motion.button
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => {
+                      window.location.href = "https://classroom.google.com";
+                    }}
+                    className="flex-1 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-600"
+                    data-testid="btn-gg-leave"
+                  >
+                    Leave Now
+                  </motion.button>
+                  <motion.button
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => setShowGoGuardian(false)}
+                    className="flex-1 rounded-xl border border-[#3a3d44] px-4 py-2.5 text-sm font-semibold text-[#e5e7eb] transition-colors hover:bg-[#0f1117]"
+                    data-testid="btn-gg-stay"
+                  >
+                    Stay
+                  </motion.button>
+                </div>
+              </div>
             </motion.div>
           </motion.div>
         )}

@@ -1194,13 +1194,6 @@ export default function Home() {
           className="absolute inset-0 h-full w-full object-cover"
           data-testid="disguise-image"
         />
-        <button
-          onClick={openPasswordModal}
-          className="absolute bottom-[18%] left-1/2 -translate-x-1/2 text-xs text-[#888888] underline underline-offset-2 hover:text-[#aaaaaa] transition-colors"
-          data-testid="btn-request-access"
-        >
-          Request Access
-        </button>
       </div>
 
       {/* Secret video — toggled with Shift+. */}

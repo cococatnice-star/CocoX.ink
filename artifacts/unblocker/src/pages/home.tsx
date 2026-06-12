@@ -1091,13 +1091,15 @@ export default function Home() {
                         </div>
                       </div>
                     </div>
-                    <button
+                    <motion.button
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
                       onClick={disconnectVpn}
-                      className="rounded-lg border border-[#3a3d44] px-3 py-1.5 text-xs font-semibold text-[#e5e7eb] transition-all hover:bg-[#0f1117] active:scale-95"
+                      className="rounded-lg border border-[#3a3d44] px-3 py-1.5 text-xs font-semibold text-[#e5e7eb] transition-colors hover:bg-[#0f1117]"
                       data-testid="btn-vpn-disconnect"
                     >
                       Disconnect
-                    </button>
+                    </motion.button>
                   </div>
                 ) : (
                   <div className="flex items-center gap-3">
@@ -1111,12 +1113,17 @@ export default function Home() {
 
               {/* Country list */}
               <div className="flex-1 overflow-y-auto p-2">
-                {VPN_COUNTRIES.map((c) => {
+                {VPN_COUNTRIES.map((c, i) => {
                   const active = vpnCountry?.code === c.code;
                   const connectingThis = vpnConnecting === c.code;
                   return (
-                    <button
+                    <motion.button
                       key={c.code}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: i * 0.035, duration: 0.2 }}
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.97 }}
                       onClick={() => connectVpn(c)}
                       disabled={!!vpnConnecting}
                       className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition-colors disabled:opacity-60 ${
@@ -1143,7 +1150,7 @@ export default function Home() {
                           </span>
                         )}
                       </span>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -1818,9 +1825,11 @@ export default function Home() {
                 <div className="flex-1" />
               )}
 
-              <button
+              <motion.button
+                whileHover={{ scale: 1.06 }}
+                whileTap={{ scale: 0.92 }}
                 onClick={() => setShowVpn(true)}
-                className="flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-all shrink-0"
+                className="flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors shrink-0"
                 data-testid="btn-vpn"
                 title="VPN location"
               >
@@ -1836,7 +1845,7 @@ export default function Home() {
                     VPN
                   </>
                 )}
-              </button>
+              </motion.button>
 
               <button
                 onClick={() => void openBlooket()}

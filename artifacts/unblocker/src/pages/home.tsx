@@ -35,7 +35,9 @@ const broadcastVideoSrc = (id: string | null): string | null =>
 // "self" (CocoX Lite) is our lighter server-side regex proxy (/api/proxy) — it
 // routes through our own domain, so the school filter only ever sees our domain.
 // "youtube" is a cookie-free YouTube watcher: it plays videos and runs searches
-// through youtube-nocookie.com's embed player, which sets no tracking cookies.
+// through youtube-nocookie.com's embed player (no tracking cookies), and routes
+// that embed through our own UV proxy so a school filter only sees cocox.wtf —
+// keeping videos playable even when YouTube/the video itself would be blocked.
 // "uv" (CocoX) is our self-hosted Ultraviolet proxy (service worker + Bare
 // server on /api/uv, /api/bare). It still powers the Blooket feature, but it's
 // no longer offered as a user-selectable engine. The rest are third-party hosted
@@ -816,8 +818,20 @@ export default function Home() {
         return;
       }
     } else if (engine.kind === "youtube") {
-      nextSrc = toYouTubeEmbed(address);
-      if (!nextSrc) return;
+      const embed = toYouTubeEmbed(address);
+      if (!embed) return;
+      // Route the cookie-free embed through our own UV proxy so the school
+      // filter (GoGuardian etc.) only ever sees cocox.wtf — not youtube. This is
+      // what keeps a "gaming" video playable even when YouTube itself is blocked.
+      // If UV can't initialize, fall back to the direct nocookie embed.
+      try {
+        await ensureUvReady();
+        if (navToken.current !== token) return;
+        nextSrc = encodeUvUrl(embed);
+      } catch {
+        if (navToken.current !== token) return;
+        nextSrc = embed;
+      }
     } else {
       nextSrc = toProxied(address);
       if (!nextSrc) return;
@@ -2055,7 +2069,7 @@ export default function Home() {
                   </span>
                   <p className="text-sm text-muted-foreground max-w-xs" data-testid="start-hint">
                     {engine.kind === "youtube"
-                      ? "Search YouTube or paste a video link above and press Enter. Videos play cookie-free."
+                      ? "Search YouTube or paste a video link above and press Enter. Videos play cookie-free and load through this site's address, so they stay unblocked."
                       : "Type a website or search above and press Enter. Everything loads through this site's own address."}
                   </p>
                 </div>

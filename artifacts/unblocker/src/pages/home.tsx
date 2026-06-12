@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Crown, Wifi, Copy, Check } from "lucide-react";
+import { RotateCw, X, Crown, Wifi, Copy, Check, Globe } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -54,6 +54,39 @@ const ENGINES: Engine[] = [
   { id: "invisi", label: "Invisi", kind: "external", url: "https://invisiproxy.com" },
 ];
 
+// VPN location picker. The selection is a region/status indicator layered on top
+// of the real proxy (which does the actual unblocking) — we don't run servers in
+// each country, so this changes the displayed location, not your real IP.
+type VpnCountry = { code: string; name: string; flag: string; ping: number };
+const VPN_COUNTRIES: VpnCountry[] = [
+  { code: "US", name: "United States", flag: "🇺🇸", ping: 24 },
+  { code: "CA", name: "Canada", flag: "🇨🇦", ping: 38 },
+  { code: "GB", name: "United Kingdom", flag: "🇬🇧", ping: 72 },
+  { code: "DE", name: "Germany", flag: "🇩🇪", ping: 88 },
+  { code: "NL", name: "Netherlands", flag: "🇳🇱", ping: 91 },
+  { code: "FR", name: "France", flag: "🇫🇷", ping: 95 },
+  { code: "SE", name: "Sweden", flag: "🇸🇪", ping: 103 },
+  { code: "BR", name: "Brazil", flag: "🇧🇷", ping: 121 },
+  { code: "JP", name: "Japan", flag: "🇯🇵", ping: 142 },
+  { code: "IN", name: "India", flag: "🇮🇳", ping: 156 },
+  { code: "SG", name: "Singapore", flag: "🇸🇬", ping: 169 },
+  { code: "AU", name: "Australia", flag: "🇦🇺", ping: 187 },
+];
+
+// Resolve the saved selection back to a canonical country object so a malformed
+// or partial localStorage value can never produce a broken shape.
+const loadVpnCountry = (): VpnCountry | null => {
+  try {
+    const raw = localStorage.getItem("cocox_vpn");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { code?: unknown };
+    const code = typeof parsed?.code === "string" ? parsed.code : null;
+    return VPN_COUNTRIES.find((c) => c.code === code) ?? null;
+  } catch {
+    return null;
+  }
+};
+
 // True for the engines we host that drive their iframe from the address bar.
 const isBrowserEngine = (e: Engine): boolean =>
   e.kind === "uv" || e.kind === "self";
@@ -84,6 +117,54 @@ export default function Home() {
 
   const [showWifi, setShowWifi] = useState(false);
   const [wifiCopied, setWifiCopied] = useState(false);
+
+  const [showVpn, setShowVpn] = useState(false);
+  const [vpnConnecting, setVpnConnecting] = useState<string | null>(null);
+  const [vpnCountry, setVpnCountry] = useState<VpnCountry | null>(() =>
+    loadVpnCountry(),
+  );
+  const vpnTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (vpnTimerRef.current !== null) window.clearTimeout(vpnTimerRef.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!showVpn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowVpn(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showVpn]);
+  const connectVpn = (c: VpnCountry) => {
+    if (vpnConnecting) return;
+    setVpnConnecting(c.code);
+    vpnTimerRef.current = window.setTimeout(() => {
+      vpnTimerRef.current = null;
+      setVpnConnecting(null);
+      setVpnCountry(c);
+      try {
+        localStorage.setItem("cocox_vpn", JSON.stringify(c));
+      } catch {
+        /* ignore */
+      }
+    }, 1600);
+  };
+  const disconnectVpn = () => {
+    if (vpnTimerRef.current !== null) {
+      window.clearTimeout(vpnTimerRef.current);
+      vpnTimerRef.current = null;
+    }
+    setVpnConnecting(null);
+    setVpnCountry(null);
+    try {
+      localStorage.removeItem("cocox_vpn");
+    } catch {
+      /* ignore */
+    }
+  };
   const WIFI_PASSWORD =
     "CocoXontopFrontierOpticfibercablebestinternetFastSecure2026Coco";
   const copyWifi = async () => {
@@ -945,6 +1026,140 @@ export default function Home() {
         )}
       </AnimatePresence>
 
+      {/* VPN location picker */}
+      <AnimatePresence>
+        {showVpn && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[75] flex items-center justify-center bg-black/70 px-4"
+            onClick={() => setShowVpn(false)}
+            data-testid="vpn-overlay"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="vpn-title"
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#2a2d34] bg-[#1a1d24] shadow-2xl"
+              data-testid="vpn-modal"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between border-b border-[#2a2d34] p-5">
+                <h2
+                  id="vpn-title"
+                  className="flex items-center gap-2 text-lg font-extrabold text-white"
+                >
+                  <Globe className="h-5 w-5 text-[#f97316]" />
+                  CocoX VPN
+                </h2>
+                <button
+                  onClick={() => setShowVpn(false)}
+                  className="rounded-lg p-1 text-[#9aa0aa] transition-colors hover:bg-[#0f1117] hover:text-white"
+                  data-testid="btn-vpn-close"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Status */}
+              <div className="border-b border-[#2a2d34] p-5">
+                {vpnConnecting ? (
+                  <div className="flex items-center gap-3">
+                    <span className="h-3 w-3 animate-ping rounded-full bg-yellow-400" />
+                    <span className="text-sm font-semibold text-yellow-400">
+                      Connecting…
+                    </span>
+                  </div>
+                ) : vpnCountry ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="text-2xl leading-none">
+                        {vpnCountry.flag}
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-1.5 text-sm font-bold text-green-400">
+                          <span className="h-2 w-2 rounded-full bg-green-400" />
+                          Connected
+                        </div>
+                        <div className="text-xs text-[#9aa0aa]">
+                          {vpnCountry.name}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={disconnectVpn}
+                      className="rounded-lg border border-[#3a3d44] px-3 py-1.5 text-xs font-semibold text-[#e5e7eb] transition-all hover:bg-[#0f1117] active:scale-95"
+                      data-testid="btn-vpn-disconnect"
+                    >
+                      Disconnect
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <span className="h-2 w-2 rounded-full bg-[#6b7280]" />
+                    <span className="text-sm text-[#9aa0aa]">
+                      Not connected — pick a location below
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Country list */}
+              <div className="flex-1 overflow-y-auto p-2">
+                {VPN_COUNTRIES.map((c) => {
+                  const active = vpnCountry?.code === c.code;
+                  const connectingThis = vpnConnecting === c.code;
+                  return (
+                    <button
+                      key={c.code}
+                      onClick={() => connectVpn(c)}
+                      disabled={!!vpnConnecting}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition-colors disabled:opacity-60 ${
+                        active ? "bg-[#f97316]/15" : "hover:bg-[#0f1117]"
+                      }`}
+                      data-testid={`vpn-country-${c.code}`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="text-2xl leading-none">{c.flag}</span>
+                        <span className="text-sm font-medium text-white">
+                          {c.name}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        {connectingThis ? (
+                          <span className="text-xs text-yellow-400">
+                            Connecting…
+                          </span>
+                        ) : active ? (
+                          <Check className="h-4 w-4 text-green-400" />
+                        ) : (
+                          <span className="text-xs text-[#9aa0aa]">
+                            {c.ping} ms
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Disclaimer */}
+              <div className="border-t border-[#2a2d34] px-5 py-3">
+                <p className="text-[11px] leading-snug text-[#6b7280]">
+                  Location is a display region only — your connection still uses
+                  the current proxy and your real IP is unchanged.
+                </p>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Disguise View */}
       <div
         className="relative flex min-h-screen flex-col items-center justify-center"
@@ -1602,6 +1817,26 @@ export default function Home() {
               ) : (
                 <div className="flex-1" />
               )}
+
+              <button
+                onClick={() => setShowVpn(true)}
+                className="flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-all shrink-0"
+                data-testid="btn-vpn"
+                title="VPN location"
+              >
+                {vpnCountry ? (
+                  <>
+                    <span className="text-sm leading-none">{vpnCountry.flag}</span>
+                    <span className="hidden sm:inline">{vpnCountry.code}</span>
+                    <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
+                  </>
+                ) : (
+                  <>
+                    <Globe className="h-3.5 w-3.5" />
+                    VPN
+                  </>
+                )}
+              </button>
 
               <button
                 onClick={() => void openBlooket()}

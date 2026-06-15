@@ -117,6 +117,8 @@ components:
           type: boolean
         shutdownMode:
           type: boolean
+        bypassMode:
+          type: boolean
         audioToken:
           type:
             - string
@@ -143,6 +145,7 @@ components:
         - announcement
         - updateMode
         - shutdownMode
+        - bypassMode
         - audioToken
         - audioStopToken
         - videoActive
@@ -161,6 +164,8 @@ components:
         updateMode:
           type: boolean
         shutdownMode:
+          type: boolean
+        bypassMode:
           type: boolean
         audioToken:
           type:

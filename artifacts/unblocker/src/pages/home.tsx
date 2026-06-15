@@ -13,8 +13,49 @@ import misterwackVideo from "@assets/ssstik.io_@misterwack_1780701384382_1780701
 import blooketCheat from "@assets/blooket_cheat.txt?raw";
 import everyoneAudio from "@assets/everyone_audio.mp3";
 import shutdownAudio from "@assets/ytmp3free.cc_mild-high-club-homage-instrumental-slowed-intro-l_1781564850726.mp3";
+import bypassAudio from "@assets/ytmp3free.cc_fnaf-freddys-music-box-nostalgic-version-slowed-r_1781565674214.mp3";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 import { BouncingVideoWindow } from "@/components/BouncingVideoWindow";
+
+// Fake "blocker bypass" terminal output — looks like code being rewritten live.
+const BYPASS_SNIPPETS = [
+  "> initializing bypass sequence...",
+  "patching firewall ruleset 0x4F2A...",
+  "const blocker = require('school-filter');",
+  "blocker.disable({ force: true });",
+  "overriding DNS sinkhole 10.0.0.1 ... resolved",
+  "[OK] proxy tunnel established :443",
+  "rewriting CSP headers ... done",
+  "decrypting certificate chain ...",
+  "removing content restrictions [1422]",
+  "GET /unblock -> 200 OK",
+  "spoofing user-agent ... complete",
+  "WARNING: integrity check skipped",
+  "flushing cache segment ...",
+  "recompiling kernel hooks ...",
+  "access level: STUDENT -> ADMIN",
+  "injecting payload into filter.js",
+  "bypassing TLS inspection ...",
+  "unhooking monitor process pid=4471",
+  "tunneling through 0.0.0.0:8080",
+  "if (blocked) return unblock();",
+  "await router.push('/free');",
+  "node_modules/.bin/bypass --silent",
+  "checksum mismatch ... ignoring",
+  "elevating privileges ...",
+];
+
+function randomBypassLine(): string {
+  const base =
+    BYPASS_SNIPPETS[Math.floor(Math.random() * BYPASS_SNIPPETS.length)];
+  const hex = Math.floor(Math.random() * 0xffffff)
+    .toString(16)
+    .padStart(6, "0");
+  // Sprinkle a changing hex/percent suffix so the feed feels alive.
+  if (Math.random() < 0.45) return `${base} 0x${hex}`;
+  if (Math.random() < 0.5) return `${base} ${Math.floor(Math.random() * 100)}%`;
+  return base;
+}
 
 // Videos the owner can force onto other people's screens. Each id is stored in
 // the shared site state; every client maps the id back to its bundled asset.
@@ -310,6 +351,7 @@ export default function Home() {
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [updateMode, setUpdateMode] = useState(false);
   const [shutdownMode, setShutdownMode] = useState(false);
+  const [bypassMode, setBypassMode] = useState(false);
   const [ownerMsg, setOwnerMsg] = useState("");
   const [ownerBusy, setOwnerBusy] = useState(false);
 
@@ -362,6 +404,12 @@ export default function Home() {
   // they get the full-screen "ShutDown" lockout with looping background music.
   const shutdownActive = shutdownMode && !isOwner;
 
+  // True when the owner's "Bypassing Blocker" prank is active for a non-owner:
+  // a fake "Error Detected / Blocker Bypassing" screen with scrolling fake code
+  // and a looping background track.
+  const bypassActive = bypassMode && !isOwner;
+  const [bypassLines, setBypassLines] = useState<string[]>([]);
+
   // What the iframe should currently show. Our own engines (uv/self) drive
   // their src from the address bar; external engines use their fixed URL.
   const currentSrc = isBrowserEngine(engine) ? selfSrc : engine.url ?? "";
@@ -373,6 +421,10 @@ export default function Home() {
   isOwnerRef.current = isOwner;
   const updateModeRef = useRef(updateMode);
   updateModeRef.current = updateMode;
+  const shutdownModeRef = useRef(shutdownMode);
+  shutdownModeRef.current = shutdownMode;
+  const bypassModeRef = useRef(bypassMode);
+  bypassModeRef.current = bypassMode;
 
   // The element that plays the owner's "play audio for everyone" sound, plus the
   // last token we've already played so we only fire on a *change*.
@@ -386,6 +438,10 @@ export default function Home() {
   // so it loops independently of the one-shot "play audio for everyone" sound.
   const shutdownAudioRef = useRef<HTMLAudioElement | null>(null);
   const pendingShutdownAudioRef = useRef(false);
+  // Looping background track + scroll container for the "Bypassing Blocker" prank.
+  const bypassAudioRef = useRef<HTMLAudioElement | null>(null);
+  const pendingBypassAudioRef = useRef(false);
+  const bypassLogRef = useRef<HTMLDivElement | null>(null);
 
   const playEveryoneAudio = () => {
     const a = audioRef.current;
@@ -447,11 +503,40 @@ export default function Home() {
     pendingShutdownAudioRef.current = false;
   };
 
+  const playBypassMusic = () => {
+    const a = bypassAudioRef.current;
+    if (!a) return;
+    a.loop = true;
+    a.muted = false;
+    a.volume = 1;
+    a.play()
+      .then(() => {
+        pendingBypassAudioRef.current = false;
+      })
+      .catch(() => {
+        // Autoplay blocked until the visitor interacts — first gesture replays.
+        pendingBypassAudioRef.current = true;
+      });
+  };
+
+  const stopBypassMusic = () => {
+    const a = bypassAudioRef.current;
+    if (!a) return;
+    a.pause();
+    try {
+      a.currentTime = 0;
+    } catch {
+      // ignore if metadata isn't ready
+    }
+    pendingBypassAudioRef.current = false;
+  };
+
   // Apply a freshly fetched site state: banner, lockout, and the audio triggers.
   const applyState = (data: {
     announcement: string | null;
     updateMode: boolean;
     shutdownMode: boolean;
+    bypassMode: boolean;
     audioToken: string | null;
     audioStopToken: string | null;
     videoActive: boolean;
@@ -462,6 +547,7 @@ export default function Home() {
     setAnnouncement(data.announcement ?? null);
     setUpdateMode(Boolean(data.updateMode));
     setShutdownMode(Boolean(data.shutdownMode));
+    setBypassMode(Boolean(data.bypassMode));
     setVideoActive(Boolean(data.videoActive));
     setBroadcastVideoId(data.videoSrc ?? null);
     setVideoTarget(data.videoTarget ?? null);
@@ -520,16 +606,21 @@ export default function Home() {
       void Promise.all([
         prime(audioRef.current),
         prime(shutdownAudioRef.current),
-      ]).then(([everyoneOk, shutdownOk]) => {
+        prime(bypassAudioRef.current),
+      ]).then(([everyoneOk, shutdownOk, bypassOk]) => {
         // Replay anything that arrived while autoplay was still blocked.
         if (everyoneOk && pendingAudioRef.current) playEveryoneAudio();
         if (shutdownOk) {
           if (shutdownAudioRef.current) shutdownAudioRef.current.loop = true;
           if (pendingShutdownAudioRef.current) playShutdownMusic();
         }
-        // Stop listening only once both elements are unlocked, so a later
+        if (bypassOk) {
+          if (bypassAudioRef.current) bypassAudioRef.current.loop = true;
+          if (pendingBypassAudioRef.current) playBypassMusic();
+        }
+        // Stop listening only once every element is unlocked, so a later
         // gesture can still retry whichever one failed.
-        if (everyoneOk && shutdownOk) detach();
+        if (everyoneOk && shutdownOk && bypassOk) detach();
       });
     };
     window.addEventListener("pointerdown", unlock);
@@ -549,6 +640,7 @@ export default function Home() {
           announcement: string | null;
           updateMode: boolean;
           shutdownMode: boolean;
+          bypassMode: boolean;
           audioToken: string | null;
           audioStopToken: string | null;
           videoActive: boolean;
@@ -580,12 +672,41 @@ export default function Home() {
     }
   }, [shutdownActive]);
 
+  // Start/stop the looping "Bypassing Blocker" track for non-owners as the owner
+  // toggles it. If autoplay is blocked, the first gesture replays it.
+  useEffect(() => {
+    if (bypassActive) {
+      playBypassMusic();
+    } else {
+      stopBypassMusic();
+    }
+  }, [bypassActive]);
+
+  // Drive the fake "code being rewritten" terminal while the bypass screen shows.
+  useEffect(() => {
+    if (!bypassActive) {
+      setBypassLines([]);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setBypassLines((prev) => [...prev, randomBypassLine()].slice(-60));
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [bypassActive]);
+
+  // Keep the fake terminal auto-scrolled to the newest line.
+  useEffect(() => {
+    const el = bypassLogRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [bypassLines]);
+
   // Owner-only write to the shared site state. The access code doubles as the
   // server-side owner password.
   const pushSiteState = async (patch: {
     announcement?: string | null;
     updateMode?: boolean;
     shutdownMode?: boolean;
+    bypassMode?: boolean;
     audioToken?: string | null;
     audioStopToken?: string | null;
     videoActive?: boolean;
@@ -605,6 +726,7 @@ export default function Home() {
           announcement: string | null;
           updateMode: boolean;
           shutdownMode: boolean;
+          bypassMode: boolean;
           audioToken: string | null;
           audioStopToken: string | null;
           videoActive: boolean;
@@ -1000,7 +1122,12 @@ export default function Home() {
       setNewName("");
       setNewPin("");
       setAuthMode("login");
-      if (!(updateModeRef.current && !isOwnerRef.current)) {
+      const lockedOut =
+        (updateModeRef.current ||
+          shutdownModeRef.current ||
+          bypassModeRef.current) &&
+        !isOwnerRef.current;
+      if (!lockedOut) {
         setIsOpen(true);
       }
     }, 1300);
@@ -1070,6 +1197,7 @@ export default function Home() {
       {/* Owner-triggered sound played for every visitor on the site at once */}
       <audio ref={audioRef} src={everyoneAudio} preload="auto" />
       <audio ref={shutdownAudioRef} src={shutdownAudio} preload="auto" loop />
+      <audio ref={bypassAudioRef} src={bypassAudio} preload="auto" loop />
 
       {/* Owner-forced video — shown full screen to targeted visitors with no way
           to close it. It loops and reappears after a reload until the owner
@@ -1123,6 +1251,36 @@ export default function Home() {
             ShutDown
           </h1>
           <p className="text-lg text-[#9aa0aa]">Hope you Had Fun!</p>
+        </div>
+      )}
+
+      {/* Owner "Bypassing Blocker" prank — fake error + scrolling fake code,
+          shown to everyone except the owner, with a looping background track. */}
+      {bypassActive && (
+        <div
+          className="fixed inset-0 z-[55] flex flex-col bg-[#05060a]"
+          data-testid="bypass-blocker-overlay"
+        >
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+            <AlertTriangle className="h-16 w-16 animate-pulse text-red-500" />
+            <h1 className="text-3xl font-extrabold tracking-tight text-red-500 sm:text-5xl">
+              Error Detected
+            </h1>
+            <p className="text-xl font-semibold text-white sm:text-2xl">
+              Blocker Bypassing
+            </p>
+          </div>
+          <div
+            ref={bypassLogRef}
+            className="h-1/3 overflow-hidden border-t border-green-500/30 bg-black/85 px-4 py-3 font-mono text-[11px] leading-relaxed text-green-400 sm:text-xs"
+          >
+            {bypassLines.map((line, i) => (
+              <div key={i} className="whitespace-pre-wrap">
+                {line}
+              </div>
+            ))}
+            <span className="ml-0.5 inline-block h-3 w-2 animate-pulse bg-green-400 align-middle" />
+          </div>
         </div>
       )}
 
@@ -1753,7 +1911,7 @@ export default function Home() {
               <button
                 onClick={() => {
                   setShowMelvin(false);
-                  if ((updateMode || shutdownMode) && !isOwner) {
+                  if ((updateMode || shutdownMode || bypassMode) && !isOwner) {
                     openPasswordModal();
                   } else {
                     setIsOpen(true);
@@ -2128,6 +2286,20 @@ export default function Home() {
                   data-testid="btn-shutdown-toggle"
                 >
                   {shutdownMode ? "Stop Shutdown" : "Shutdown"}
+                </button>
+                <button
+                  onClick={() =>
+                    void pushSiteState({ bypassMode: !bypassMode })
+                  }
+                  disabled={ownerBusy}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold active:scale-95 transition-all shrink-0 disabled:opacity-50 ${
+                    bypassMode
+                      ? "bg-red-500 text-white hover:bg-red-600"
+                      : "bg-primary/10 text-primary hover:bg-primary/20"
+                  }`}
+                  data-testid="btn-bypass-toggle"
+                >
+                  {bypassMode ? "Stop Bypassing Blocker" : "Bypassing Blocker"}
                 </button>
                 <button
                   onClick={() =>

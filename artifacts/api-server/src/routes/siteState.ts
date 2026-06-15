@@ -20,6 +20,7 @@ async function readState(): Promise<{
   announcement: string | null;
   updateMode: boolean;
   shutdownMode: boolean;
+  bypassMode: boolean;
   audioToken: string | null;
   audioStopToken: string | null;
   videoActive: boolean;
@@ -36,6 +37,7 @@ async function readState(): Promise<{
     announcement: row?.announcement ?? null,
     updateMode: row?.updateMode ?? false,
     shutdownMode: row?.shutdownMode ?? false,
+    bypassMode: row?.bypassMode ?? false,
     audioToken: row?.audioToken ?? null,
     audioStopToken: row?.audioStopToken ?? null,
     videoActive: row?.videoActive ?? false,
@@ -68,6 +70,8 @@ router.post("/site-state", async (req, res) => {
       body.shutdownMode !== undefined
         ? body.shutdownMode
         : current.shutdownMode,
+    bypassMode:
+      body.bypassMode !== undefined ? body.bypassMode : current.bypassMode,
     audioToken:
       body.audioToken !== undefined ? body.audioToken : current.audioToken,
     audioStopToken:
@@ -92,6 +96,7 @@ router.post("/site-state", async (req, res) => {
       announcement: next.announcement,
       updateMode: next.updateMode,
       shutdownMode: next.shutdownMode,
+      bypassMode: next.bypassMode,
       audioToken: next.audioToken,
       audioStopToken: next.audioStopToken,
       videoActive: next.videoActive,
@@ -106,6 +111,7 @@ router.post("/site-state", async (req, res) => {
         announcement: next.announcement,
         updateMode: next.updateMode,
         shutdownMode: next.shutdownMode,
+        bypassMode: next.bypassMode,
         audioToken: next.audioToken,
         audioStopToken: next.audioStopToken,
         videoActive: next.videoActive,

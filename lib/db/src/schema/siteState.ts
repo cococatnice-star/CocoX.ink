@@ -10,6 +10,9 @@ export const siteStateTable = pgTable("site_state", {
   // Had Fun!" lockout with a looping background track. Persistent active state
   // (re-shows on reload) until the owner toggles Shutdown off.
   shutdownMode: boolean("shutdown_mode").notNull().default(false),
+  // While true, every non-owner visitor sees a fake "Error Detected / Blocker
+  // Bypassing" screen with scrolling fake code and a looping background track.
+  bypassMode: boolean("bypass_mode").notNull().default(false),
   // Changes to a fresh value each time the owner triggers "play audio for
   // everyone"; clients play the sound when they see this token change.
   audioToken: text("audio_token"),

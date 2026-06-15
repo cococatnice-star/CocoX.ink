@@ -12,6 +12,7 @@ export interface SiteStateUpdate {
   announcement?: string | null;
   updateMode?: boolean;
   shutdownMode?: boolean;
+  bypassMode?: boolean;
   /** @nullable */
   audioToken?: string | null;
   /** @nullable */

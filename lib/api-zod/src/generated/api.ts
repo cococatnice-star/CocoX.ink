@@ -24,6 +24,7 @@ export const HealthCheckResponse = zod.object({
 export const GetSiteStateResponse = zod.object({
   "announcement": zod.string().nullable(),
   "updateMode": zod.boolean(),
+  "shutdownMode": zod.boolean(),
   "audioToken": zod.string().nullable(),
   "audioStopToken": zod.string().nullable(),
   "videoActive": zod.boolean(),
@@ -41,6 +42,7 @@ export const UpdateSiteStateBody = zod.object({
   "password": zod.string(),
   "announcement": zod.string().nullish(),
   "updateMode": zod.boolean().optional(),
+  "shutdownMode": zod.boolean().optional(),
   "audioToken": zod.string().nullish(),
   "audioStopToken": zod.string().nullish(),
   "videoActive": zod.boolean().optional(),
@@ -52,6 +54,7 @@ export const UpdateSiteStateBody = zod.object({
 export const UpdateSiteStateResponse = zod.object({
   "announcement": zod.string().nullable(),
   "updateMode": zod.boolean(),
+  "shutdownMode": zod.boolean(),
   "audioToken": zod.string().nullable(),
   "audioStopToken": zod.string().nullable(),
   "videoActive": zod.boolean(),

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play } from "lucide-react";
+import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play, Power } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -12,6 +12,7 @@ import daviddalyVideo from "@assets/ssstik.io_@daviddaly10_1780695888053_1780695
 import misterwackVideo from "@assets/ssstik.io_@misterwack_1780701384382_1780701398321.mp4";
 import blooketCheat from "@assets/blooket_cheat.txt?raw";
 import everyoneAudio from "@assets/everyone_audio.mp3";
+import shutdownAudio from "@assets/ytmp3free.cc_mild-high-club-homage-instrumental-slowed-intro-l_1781564850726.mp3";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 import { BouncingVideoWindow } from "@/components/BouncingVideoWindow";
 
@@ -308,6 +309,7 @@ export default function Home() {
   // instances): the live announcement banner and the "updating" lockout flag.
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [updateMode, setUpdateMode] = useState(false);
+  const [shutdownMode, setShutdownMode] = useState(false);
   const [ownerMsg, setOwnerMsg] = useState("");
   const [ownerBusy, setOwnerBusy] = useState(false);
 
@@ -356,6 +358,10 @@ export default function Home() {
     ? broadcastVideoSrc(broadcastVideoId)
     : null;
 
+  // True when the owner's Shutdown is active and the viewer isn't the owner:
+  // they get the full-screen "ShutDown" lockout with looping background music.
+  const shutdownActive = shutdownMode && !isOwner;
+
   // What the iframe should currently show. Our own engines (uv/self) drive
   // their src from the address bar; external engines use their fixed URL.
   const currentSrc = isBrowserEngine(engine) ? selfSrc : engine.url ?? "";
@@ -376,6 +382,10 @@ export default function Home() {
   // Set when an audio broadcast is blocked by autoplay (e.g. a visitor who
   // isn't logged in and hasn't interacted yet). The first gesture replays it.
   const pendingAudioRef = useRef(false);
+  // Looping background track for the owner "Shutdown" screen. Separate element
+  // so it loops independently of the one-shot "play audio for everyone" sound.
+  const shutdownAudioRef = useRef<HTMLAudioElement | null>(null);
+  const pendingShutdownAudioRef = useRef(false);
 
   const playEveryoneAudio = () => {
     const a = audioRef.current;
@@ -409,10 +419,39 @@ export default function Home() {
     }
   };
 
+  const playShutdownMusic = () => {
+    const a = shutdownAudioRef.current;
+    if (!a) return;
+    a.loop = true;
+    a.muted = false;
+    a.volume = 1;
+    a.play()
+      .then(() => {
+        pendingShutdownAudioRef.current = false;
+      })
+      .catch(() => {
+        // Autoplay blocked until the visitor interacts — first gesture replays.
+        pendingShutdownAudioRef.current = true;
+      });
+  };
+
+  const stopShutdownMusic = () => {
+    const a = shutdownAudioRef.current;
+    if (!a) return;
+    a.pause();
+    try {
+      a.currentTime = 0;
+    } catch {
+      // ignore if metadata isn't ready
+    }
+    pendingShutdownAudioRef.current = false;
+  };
+
   // Apply a freshly fetched site state: banner, lockout, and the audio triggers.
   const applyState = (data: {
     announcement: string | null;
     updateMode: boolean;
+    shutdownMode: boolean;
     audioToken: string | null;
     audioStopToken: string | null;
     videoActive: boolean;
@@ -422,6 +461,7 @@ export default function Home() {
   }) => {
     setAnnouncement(data.announcement ?? null);
     setUpdateMode(Boolean(data.updateMode));
+    setShutdownMode(Boolean(data.shutdownMode));
     setVideoActive(Boolean(data.videoActive));
     setBroadcastVideoId(data.videoSrc ?? null);
     setVideoTarget(data.videoTarget ?? null);
@@ -455,27 +495,42 @@ export default function Home() {
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
     };
-    const unlock = () => {
-      const a = audioRef.current;
-      if (!a) return;
-      a.muted = true;
-      void a
+    // Prime an element via a muted play/pause during the gesture. Once unlocked,
+    // later programmatic playback (a much later owner trigger) works without a
+    // fresh user gesture. Resolves to whether the element is now unlocked.
+    const prime = (el: HTMLAudioElement | null) => {
+      if (!el) return Promise.resolve(false);
+      el.muted = true;
+      return el
         .play()
         .then(() => {
-          a.pause();
-          a.currentTime = 0;
-          a.muted = false;
-          // Unlocked successfully — stop listening for further gestures.
-          detach();
-          // If an audio broadcast arrived while autoplay was blocked (e.g. a
-          // visitor who isn't logged in), play it now on this first gesture.
-          if (pendingAudioRef.current) playEveryoneAudio();
+          el.pause();
+          el.currentTime = 0;
+          el.muted = false;
+          return true;
         })
         .catch(() => {
-          // Failed (e.g. media not ready yet); keep listeners so the next
+          // Failed (e.g. media not ready yet) — keep listeners so the next
           // gesture can retry, otherwise playback stays blocked forever.
-          a.muted = false;
+          el.muted = false;
+          return false;
         });
+    };
+    const unlock = () => {
+      void Promise.all([
+        prime(audioRef.current),
+        prime(shutdownAudioRef.current),
+      ]).then(([everyoneOk, shutdownOk]) => {
+        // Replay anything that arrived while autoplay was still blocked.
+        if (everyoneOk && pendingAudioRef.current) playEveryoneAudio();
+        if (shutdownOk) {
+          if (shutdownAudioRef.current) shutdownAudioRef.current.loop = true;
+          if (pendingShutdownAudioRef.current) playShutdownMusic();
+        }
+        // Stop listening only once both elements are unlocked, so a later
+        // gesture can still retry whichever one failed.
+        if (everyoneOk && shutdownOk) detach();
+      });
     };
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);
@@ -493,6 +548,7 @@ export default function Home() {
         const data = (await res.json()) as {
           announcement: string | null;
           updateMode: boolean;
+          shutdownMode: boolean;
           audioToken: string | null;
           audioStopToken: string | null;
           videoActive: boolean;
@@ -514,11 +570,22 @@ export default function Home() {
     };
   }, []);
 
+  // Start/stop the looping Shutdown background track for non-owners as the owner
+  // toggles Shutdown. If autoplay is blocked, the first gesture replays it.
+  useEffect(() => {
+    if (shutdownActive) {
+      playShutdownMusic();
+    } else {
+      stopShutdownMusic();
+    }
+  }, [shutdownActive]);
+
   // Owner-only write to the shared site state. The access code doubles as the
   // server-side owner password.
   const pushSiteState = async (patch: {
     announcement?: string | null;
     updateMode?: boolean;
+    shutdownMode?: boolean;
     audioToken?: string | null;
     audioStopToken?: string | null;
     videoActive?: boolean;
@@ -537,6 +604,7 @@ export default function Home() {
         const data = (await res.json()) as {
           announcement: string | null;
           updateMode: boolean;
+          shutdownMode: boolean;
           audioToken: string | null;
           audioStopToken: string | null;
           videoActive: boolean;
@@ -1001,6 +1069,7 @@ export default function Home() {
     <div className="relative min-h-screen w-full overflow-hidden bg-[#4a4a4a]">
       {/* Owner-triggered sound played for every visitor on the site at once */}
       <audio ref={audioRef} src={everyoneAudio} preload="auto" />
+      <audio ref={shutdownAudioRef} src={shutdownAudio} preload="auto" loop />
 
       {/* Owner-forced video — shown full screen to targeted visitors with no way
           to close it. It loops and reappears after a reload until the owner
@@ -1039,6 +1108,21 @@ export default function Home() {
             We are Updating Right Now
           </h1>
           <p className="text-base text-[#9aa0aa]">Come Back Later</p>
+        </div>
+      )}
+
+      {/* Owner "Shutdown" lockout — shown to everyone except the owner, with a
+          looping background track that plays on the first user gesture. */}
+      {shutdownActive && (
+        <div
+          className="fixed inset-0 z-[50] flex flex-col items-center justify-center gap-5 bg-[#070810] px-6 text-center"
+          data-testid="shutdown-overlay"
+        >
+          <Power className="h-14 w-14 text-[#f97316]" />
+          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            ShutDown
+          </h1>
+          <p className="text-lg text-[#9aa0aa]">Hope you Had Fun!</p>
         </div>
       )}
 
@@ -1669,7 +1753,7 @@ export default function Home() {
               <button
                 onClick={() => {
                   setShowMelvin(false);
-                  if (updateMode && !isOwner) {
+                  if ((updateMode || shutdownMode) && !isOwner) {
                     openPasswordModal();
                   } else {
                     setIsOpen(true);
@@ -2030,6 +2114,20 @@ export default function Home() {
                   data-testid="btn-update-toggle"
                 >
                   {updateMode ? "Stop Updating" : "Update"}
+                </button>
+                <button
+                  onClick={() =>
+                    void pushSiteState({ shutdownMode: !shutdownMode })
+                  }
+                  disabled={ownerBusy}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold active:scale-95 transition-all shrink-0 disabled:opacity-50 ${
+                    shutdownMode
+                      ? "bg-red-500 text-white hover:bg-red-600"
+                      : "bg-primary/10 text-primary hover:bg-primary/20"
+                  }`}
+                  data-testid="btn-shutdown-toggle"
+                >
+                  {shutdownMode ? "Stop Shutdown" : "Shutdown"}
                 </button>
                 <button
                   onClick={() =>

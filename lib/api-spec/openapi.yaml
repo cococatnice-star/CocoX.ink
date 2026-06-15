@@ -115,6 +115,8 @@ components:
             - "null"
         updateMode:
           type: boolean
+        shutdownMode:
+          type: boolean
         audioToken:
           type:
             - string
@@ -140,6 +142,7 @@ components:
       required:
         - announcement
         - updateMode
+        - shutdownMode
         - audioToken
         - audioStopToken
         - videoActive
@@ -156,6 +159,8 @@ components:
             - string
             - "null"
         updateMode:
+          type: boolean
+        shutdownMode:
           type: boolean
         audioToken:
           type:

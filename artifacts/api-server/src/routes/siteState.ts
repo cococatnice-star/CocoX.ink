@@ -19,6 +19,7 @@ const ROW_ID = 1;
 async function readState(): Promise<{
   announcement: string | null;
   updateMode: boolean;
+  shutdownMode: boolean;
   audioToken: string | null;
   audioStopToken: string | null;
   videoActive: boolean;
@@ -34,6 +35,7 @@ async function readState(): Promise<{
   return {
     announcement: row?.announcement ?? null,
     updateMode: row?.updateMode ?? false,
+    shutdownMode: row?.shutdownMode ?? false,
     audioToken: row?.audioToken ?? null,
     audioStopToken: row?.audioStopToken ?? null,
     videoActive: row?.videoActive ?? false,
@@ -62,6 +64,10 @@ router.post("/site-state", async (req, res) => {
       body.announcement !== undefined ? body.announcement : current.announcement,
     updateMode:
       body.updateMode !== undefined ? body.updateMode : current.updateMode,
+    shutdownMode:
+      body.shutdownMode !== undefined
+        ? body.shutdownMode
+        : current.shutdownMode,
     audioToken:
       body.audioToken !== undefined ? body.audioToken : current.audioToken,
     audioStopToken:
@@ -85,6 +91,7 @@ router.post("/site-state", async (req, res) => {
       id: ROW_ID,
       announcement: next.announcement,
       updateMode: next.updateMode,
+      shutdownMode: next.shutdownMode,
       audioToken: next.audioToken,
       audioStopToken: next.audioStopToken,
       videoActive: next.videoActive,
@@ -98,6 +105,7 @@ router.post("/site-state", async (req, res) => {
       set: {
         announcement: next.announcement,
         updateMode: next.updateMode,
+        shutdownMode: next.shutdownMode,
         audioToken: next.audioToken,
         audioStopToken: next.audioStopToken,
         videoActive: next.videoActive,

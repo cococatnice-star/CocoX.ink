@@ -6,6 +6,10 @@ export const siteStateTable = pgTable("site_state", {
   id: integer("id").primaryKey(),
   announcement: text("announcement"),
   updateMode: boolean("update_mode").notNull().default(false),
+  // While true, every non-owner visitor sees a full-screen "ShutDown Hope you
+  // Had Fun!" lockout with a looping background track. Persistent active state
+  // (re-shows on reload) until the owner toggles Shutdown off.
+  shutdownMode: boolean("shutdown_mode").notNull().default(false),
   // Changes to a fresh value each time the owner triggers "play audio for
   // everyone"; clients play the sound when they see this token change.
   audioToken: text("audio_token"),

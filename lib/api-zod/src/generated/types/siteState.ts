@@ -10,6 +10,7 @@ export interface SiteState {
   /** @nullable */
   announcement: string | null;
   updateMode: boolean;
+  shutdownMode: boolean;
   /** @nullable */
   audioToken: string | null;
   /** @nullable */

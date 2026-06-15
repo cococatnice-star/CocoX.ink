@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Crown, Check, Globe, AlertTriangle } from "lucide-react";
+import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -286,6 +286,15 @@ export default function Home() {
   const [engine, setEngine] = useState<Engine>(ENGINES[0]);
   const [address, setAddress] = useState("");
   const [selfSrc, setSelfSrc] = useState("");
+
+  // "YouTube → MP4": paste a link and stream it as a same-origin MP4 through our
+  // own /api/youtube/stream endpoint. Unlike the embed engines, this needs no
+  // service worker, so it keeps working on locked-down school devices where UV
+  // can't install its worker.
+  const [showYtMp4, setShowYtMp4] = useState(false);
+  const [ytMp4Url, setYtMp4Url] = useState("");
+  const [ytMp4Id, setYtMp4Id] = useState<string | null>(null);
+  const [ytMp4Error, setYtMp4Error] = useState(false);
 
   // Owner mode: unlocked by entering the correct access code. Persisted so a
   // returning owner stays owner across reloads (and can still toggle off the
@@ -841,6 +850,18 @@ export default function Home() {
       return;
     }
     setSelfSrc(nextSrc);
+  };
+
+  // Resolve the pasted link to a video id and start playing it as an MP4.
+  const playYtMp4 = () => {
+    const id = extractYouTubeId(ytMp4Url.trim());
+    if (!id) {
+      setYtMp4Id(null);
+      setYtMp4Error(true);
+      return;
+    }
+    setYtMp4Error(false);
+    setYtMp4Id(id);
   };
 
   // Open Blooket through our own UV engine (same-origin, so we can inject later).
@@ -1918,6 +1939,16 @@ export default function Home() {
                 Blooket
               </button>
 
+              <button
+                onClick={() => setShowYtMp4(true)}
+                className="flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 active:scale-95 transition-all shrink-0"
+                data-testid="btn-yt-mp4"
+                title="Paste a YouTube link and play it as an MP4"
+              >
+                <Play className="h-3.5 w-3.5" />
+                YT MP4
+              </button>
+
               {/* Creator badge */}
               <div className="flex items-center gap-2 ml-1 shrink-0">
                 <img
@@ -2091,6 +2122,98 @@ export default function Home() {
                   >
                     Try again
                   </button>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* YouTube → MP4 player: pasted link streams as a same-origin MP4 so it
+          plays even where YouTube and service-worker proxies are blocked. */}
+      <AnimatePresence>
+        {showYtMp4 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[70] flex flex-col bg-background dark text-foreground"
+            data-testid="yt-mp4-overlay"
+          >
+            <div className="flex items-center gap-2 border-b border-border bg-card px-3 py-2 shrink-0">
+              <span className="text-base font-extrabold text-primary mr-1 shrink-0">
+                YouTube <span className="text-muted-foreground">→</span> MP4
+              </span>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  playYtMp4();
+                }}
+                className="flex-1 flex items-center gap-1 min-w-0"
+              >
+                <input
+                  value={ytMp4Url}
+                  onChange={(e) => {
+                    setYtMp4Url(e.target.value);
+                    setYtMp4Error(false);
+                  }}
+                  placeholder="Paste a YouTube video link"
+                  className="flex-1 min-w-0 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary"
+                  data-testid="input-yt-mp4"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <button
+                  type="submit"
+                  className="flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 active:scale-95 transition-all shrink-0"
+                  data-testid="btn-yt-mp4-play"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Play
+                </button>
+              </form>
+              <button
+                onClick={() => setShowYtMp4(false)}
+                className="p-1.5 rounded-lg hover:bg-accent transition-colors shrink-0"
+                data-testid="btn-yt-mp4-close"
+                title="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-hidden relative flex items-center justify-center bg-black">
+              {ytMp4Id ? (
+                <video
+                  key={ytMp4Id}
+                  src={`/api/youtube/stream?v=${ytMp4Id}`}
+                  className="h-full w-full"
+                  controls
+                  autoPlay
+                  playsInline
+                  data-testid="yt-mp4-video"
+                  onError={() => setYtMp4Error(true)}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 px-6 text-center">
+                  <span className="text-2xl font-extrabold text-primary">
+                    YouTube <span className="text-muted-foreground">→</span> MP4
+                  </span>
+                  <p className="text-sm text-muted-foreground max-w-xs">
+                    Paste any YouTube video link above and press Play. The video
+                    streams straight through this site as an MP4, so it keeps
+                    playing even when YouTube is blocked on your network.
+                  </p>
+                </div>
+              )}
+              {ytMp4Error && (
+                <div
+                  className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-lg bg-red-500 px-4 py-2 text-xs font-semibold text-white"
+                  data-testid="yt-mp4-error"
+                >
+                  {ytMp4Id
+                    ? "Couldn't load this video. YouTube may be blocking it — try another."
+                    : "That doesn't look like a YouTube link."}
                 </div>
               )}
             </div>

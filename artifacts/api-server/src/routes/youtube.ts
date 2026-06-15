@@ -1,26 +1,24 @@
 import { Router, type IRouter } from "express";
 import { Innertube, UniversalCache, Platform } from "youtubei.js";
-import Jinter from "jintr";
+import vm from "node:vm";
 
 const router: IRouter = Router();
 
 // youtubei.js v17 ships no JavaScript evaluator by default, so deciphering
-// stream URLs throws unless we provide one. The player script youtubei.js hands
-// us ends with a `process(n, sp, s)` function that returns the transformed
-// signature/n values; we run it through jintr (a small JS interpreter built for
-// exactly this) with the cipher args bound in scope.
-Platform.shim.eval = ((
-  data: { output: string },
-  env: Record<string, string | undefined>,
-) => {
-  const jinter = new Jinter();
-  jinter.scope.set("n", env.n ?? "");
-  jinter.scope.set("sp", env.sp ?? "");
-  jinter.scope.set("s", env.sig ?? "");
-  return jinter.evaluate(`${data.output}\nprocess(n, sp, s);`) as {
-    sig?: string;
-    n?: string;
-  };
+// stream URLs throws unless we provide one. The script in `data.output` already
+// defines a `process(...)` function with the cipher args inlined and ends with a
+// top-level `return process(...)`, so it must run as a function body. We wrap it
+// in an IIFE and run it with Node's built-in `vm` — a real JS engine, so it
+// handles everything YouTube's player code uses (classes, Object.create, etc.).
+//
+// The vm context only exposes standard JS built-ins plus a console (no `process`,
+// `require`, or other Node globals), and we cap execution time so a malformed or
+// hostile player script can't hang the request.
+Platform.shim.eval = ((data: { output: string }) => {
+  const context = vm.createContext({ console });
+  return vm.runInContext(`(function () {\n${data.output}\n})()`, context, {
+    timeout: 5000,
+  }) as { sig?: string; n?: string };
 }) as typeof Platform.shim.eval;
 
 // A single shared Innertube client. Creating one fetches YouTube's player code
@@ -123,8 +121,29 @@ router.get("/youtube/stream", async (req, res): Promise<void> => {
     });
     const url = await format.decipher(yt.session.player);
 
+    // Defense in depth: the deciphered URL comes from YouTube's player code that
+    // we run through node:vm, so treat it as untrusted. Only ever fetch https
+    // YouTube media hosts — this prevents the stream endpoint from being turned
+    // into an SSRF primitive if that output were ever manipulated.
+    let target: URL;
+    try {
+      target = new URL(url);
+    } catch {
+      res.status(502).send("Stream failed");
+      return;
+    }
+    const isYouTubeMedia =
+      target.protocol === "https:" &&
+      (/(^|\.)googlevideo\.com$/i.test(target.hostname) ||
+        /(^|\.)youtube\.com$/i.test(target.hostname));
+    if (!isYouTubeMedia) {
+      req.log.warn({ host: target.hostname }, "Blocked non-YouTube stream host");
+      res.status(502).send("Stream failed");
+      return;
+    }
+
     const range = req.get("range");
-    const upstream = await fetch(url, {
+    const upstream = await fetch(target, {
       headers: range ? { Range: range } : {},
     });
 

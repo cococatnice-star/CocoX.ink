@@ -1,0 +1,21 @@
+kind = "video"
+previewPath = "/cocox-intro/"
+title = "CocoX Intro"
+version = "1.0.0"
+id = "artifacts/cocox-intro"
+
+[[integratedSkills]]
+name = "video-js"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/cocox-intro/" ]
+localPort = 23584
+
+[services.env]
+PORT = "23584"
+BASE_PATH = "/cocox-intro/"
+
+[services.development]
+run = "pnpm --filter @workspace/cocox-intro run dev"

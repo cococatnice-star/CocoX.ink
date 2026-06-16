@@ -225,6 +225,16 @@
   }
 }
 
+/* Perspective grid used by the CocoX loading intro */
+.grid-bg {
+  background-size: 80px 80px;
+  background-image:
+    linear-gradient(to right, rgba(249, 115, 22, 0.1) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(249, 115, 22, 0.1) 1px, transparent 1px);
+  mask-image: linear-gradient(to bottom, transparent 10%, black 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 10%, black 100%);
+}
+
 /**
  * Using the elevate system.
  * Automatic contrast adjustment.

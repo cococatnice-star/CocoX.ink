@@ -1,9 +1,27 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import introAudioUrl from "@assets/ssstik.io_1781644774446_1781644847395.mp3";
 
-const SCENE_DURATIONS = [2800, 4000, 2400]; // init, loading, ready
+// Retimed so the "ACCESS GRANTED" reveal lands on the track's energy peak (~9s).
+const SCENE_DURATIONS = [3600, 5200, 3000]; // init, loading, ready
+const AUDIO_VOLUME = 0.7;
+const FADE_MS = 600;
 const MONO = "'JetBrains Mono', monospace";
 const DISPLAY = "'Space Grotesk', sans-serif";
+
+function rampVolume(audio: HTMLAudioElement, to: number, ms: number, onDone?: () => void) {
+  const from = audio.volume;
+  const start = performance.now();
+  let raf = 0;
+  const step = (t: number) => {
+    const p = Math.min(1, (t - start) / ms);
+    audio.volume = from + (to - from) * p;
+    if (p < 1) raf = requestAnimationFrame(step);
+    else onDone?.();
+  };
+  raf = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(raf);
+}
 
 /* ---------- Scene 1: Terminal boot ---------- */
 function ScrambleText({
@@ -337,8 +355,22 @@ function Scene3() {
 export default function LoadingIntro({ onComplete }: { onComplete: () => void }) {
   const [currentScene, setCurrentScene] = useState(0);
   const [done, setDone] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const rampCancelRef = useRef<(() => void) | undefined>(undefined);
+  const dismissedRef = useRef(false);
+  // When autoplay is blocked, the first user gesture is "spent" enabling sound
+  // rather than skipping the intro. This flag tells the skip handler to ignore it.
+  const suppressSkipRef = useRef(false);
 
-  // Respect reduced-motion + allow keyboard (Escape) skip.
+  const skip = useCallback(() => {
+    if (suppressSkipRef.current) {
+      suppressSkipRef.current = false;
+      return;
+    }
+    setDone(true);
+  }, []);
+
+  // Respect reduced-motion + allow keyboard skip.
   useEffect(() => {
     const prefersReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (prefersReduced) {
@@ -346,11 +378,98 @@ export default function LoadingIntro({ onComplete }: { onComplete: () => void })
       return;
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") setDone(true);
+      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") skip();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [skip]);
+
+  // Soundtrack: autoplay if allowed, otherwise unlock on the first user gesture.
+  useEffect(() => {
+    const prefersReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) return;
+
+    const audio = new Audio(introAudioUrl);
+    audio.preload = "auto";
+    audio.volume = 0;
+    audioRef.current = audio;
+
+    const opts = { capture: true } as const;
+    let playing = false;
+    let attempting = false;
+    let disposed = false;
+
+    const removeGestureListeners = () => {
+      window.removeEventListener("pointerdown", unlock, opts);
+      window.removeEventListener("keydown", unlock, opts);
+      window.removeEventListener("touchstart", unlock, opts);
+    };
+
+    const start = (viaGesture: boolean) => {
+      if (disposed || playing || dismissedRef.current) return;
+      // A real user gesture always grants playback, even if an auto-attempt is
+      // still pending — so never let a pending auto-attempt swallow a gesture.
+      if (attempting && !viaGesture) return;
+      attempting = true;
+      void audio
+        .play()
+        .then(() => {
+          attempting = false;
+          if (disposed || playing) return;
+          playing = true;
+          removeGestureListeners(); // one-shot
+          if (dismissedRef.current) {
+            audio.pause();
+            return;
+          }
+          rampCancelRef.current?.();
+          rampCancelRef.current = rampVolume(audio, AUDIO_VOLUME, FADE_MS);
+        })
+        .catch(() => {
+          attempting = false; // autoplay blocked — wait for a gesture
+          // A gesture-start that failed shouldn't poison a future skip.
+          if (viaGesture) suppressSkipRef.current = false;
+        });
+    };
+
+    const SKIP_KEYS = ["Escape", "Enter", " "];
+    function unlock(e: Event) {
+      // Any gesture can enable sound, but only suppress the skip for the same
+      // interaction when it will ALSO call skip(): pointer/touch (overlay click)
+      // and the skip keys. Other keys enable sound without consuming a skip.
+      if (!playing) {
+        const willAlsoSkip = e.type !== "keydown" || SKIP_KEYS.includes((e as KeyboardEvent).key);
+        if (willAlsoSkip) suppressSkipRef.current = true;
+      }
+      start(true);
+    }
+
+    window.addEventListener("pointerdown", unlock, opts);
+    window.addEventListener("keydown", unlock, opts);
+    window.addEventListener("touchstart", unlock, opts);
+    start(false); // try autoplay immediately
+
+    return () => {
+      disposed = true;
+      removeGestureListeners();
+      rampCancelRef.current?.();
+      rampCancelRef.current = undefined;
+      audio.pause();
+      audio.src = "";
+      audioRef.current = null;
+    };
   }, []);
+
+  // Fade the soundtrack out when the intro is dismissed.
+  useEffect(() => {
+    if (!done) return;
+    dismissedRef.current = true;
+    const audio = audioRef.current;
+    if (!audio) return;
+    rampCancelRef.current?.();
+    rampCancelRef.current = rampVolume(audio, 0, FADE_MS, () => audio.pause());
+    return () => rampCancelRef.current?.();
+  }, [done]);
 
   useEffect(() => {
     if (done) return;
@@ -380,7 +499,7 @@ export default function LoadingIntro({ onComplete }: { onComplete: () => void })
           style={{ fontFamily: DISPLAY }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.6, ease: "easeInOut" }}
-          onClick={() => setDone(true)}
+          onClick={skip}
           role="button"
           tabIndex={0}
           aria-label="Skip CocoX intro"

@@ -63,6 +63,7 @@ function WarpField({ scene }: { scene: number }) {
     let raf = 0;
     let last = performance.now();
     let speed = 0.12;
+    let prevScene = sceneRef.current;
     const sr = streaks.map((s) => s.r);
     const ang = streaks.map((s) => s.angle);
     const rr = rings.map((r) => r.r);
@@ -71,6 +72,11 @@ function WarpField({ scene }: { scene: number }) {
       const dt = Math.min(50, now - last);
       last = now;
       const f = dt / 16.67;
+      if (sceneRef.current !== prevScene) {
+        // Punch the throttle on warp entry for a kick into hyperspace.
+        if (sceneRef.current === 1) speed = 1.4;
+        prevScene = sceneRef.current;
+      }
       const target = SPEED_TARGETS[sceneRef.current] ?? 0.16;
       speed += (target - speed) * Math.min(1, 0.05 * f);
 
@@ -88,7 +94,7 @@ function WarpField({ scene }: { scene: number }) {
         const p = sr[i];
         const radius = Math.pow(p, 1.7) * maxR;
         const deg = (ang[i] * 180) / Math.PI;
-        const length = (0.4 + speed * 6) * streaks[i].len;
+        const length = (0.4 + speed * 8) * streaks[i].len;
         const opacity = Math.min(1, p * 4) * Math.max(0, 1 - p * 0.9);
         const el = streakRefs.current[i];
         if (el) {
@@ -229,16 +235,63 @@ function Scene3() {
       exit={{ opacity: 0, scale: 1.2, filter: "blur(20px)" }}
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
     >
-      <motion.h1
-        className="flex font-black tracking-tighter leading-none text-white text-[clamp(48px,12vw,180px)]"
-        style={{ fontFamily: DISPLAY }}
-        initial={{ scale: 0.2, opacity: 0, filter: "blur(30px)" }}
-        animate={{ scale: 1, opacity: 1, filter: "blur(0px)" }}
-        transition={{ type: "spring", stiffness: 120, damping: 16 }}
-      >
-        <span>Coco</span>
-        <span className="text-primary drop-shadow-[0_0_50px_rgba(249,115,22,0.9)]">X</span>
-      </motion.h1>
+      {/* Shockwave rings — dropping out of warp */}
+      {[0, 0.12].map((d, i) => (
+        <motion.div
+          key={i}
+          className="absolute rounded-full border border-primary/40"
+          style={{ width: "30vmax", height: "30vmax" }}
+          initial={{ scale: 0.1, opacity: 0.8 }}
+          animate={{ scale: 3, opacity: 0 }}
+          transition={{ duration: 1.4, ease: "easeOut", delay: d }}
+        />
+      ))}
+
+      {/* Wordmark with chromatic-aberration settle + light sweep */}
+      <div className="relative px-2">
+        <motion.h1
+          className="flex font-black tracking-tighter leading-none text-white text-[clamp(48px,12vw,180px)]"
+          style={{ fontFamily: DISPLAY }}
+          initial={{ scale: 0.2, opacity: 0, filter: "blur(30px)" }}
+          animate={{ scale: 1, opacity: 1, filter: "blur(0px)" }}
+          transition={{ type: "spring", stiffness: 120, damping: 16 }}
+        >
+          <span>Coco</span>
+          <span className="text-primary drop-shadow-[0_0_50px_rgba(249,115,22,0.9)]">X</span>
+        </motion.h1>
+
+        <motion.h1
+          aria-hidden
+          className="absolute inset-0 flex px-2 font-black tracking-tighter leading-none text-cyan-400/70 mix-blend-screen text-[clamp(48px,12vw,180px)]"
+          style={{ fontFamily: DISPLAY }}
+          initial={{ x: -14, opacity: 0.7 }}
+          animate={{ x: 0, opacity: 0 }}
+          transition={{ duration: 0.7, ease: "easeOut" }}
+        >
+          CocoX
+        </motion.h1>
+        <motion.h1
+          aria-hidden
+          className="absolute inset-0 flex px-2 font-black tracking-tighter leading-none text-red-500/70 mix-blend-screen text-[clamp(48px,12vw,180px)]"
+          style={{ fontFamily: DISPLAY }}
+          initial={{ x: 14, opacity: 0.7 }}
+          animate={{ x: 0, opacity: 0 }}
+          transition={{ duration: 0.7, ease: "easeOut" }}
+        >
+          CocoX
+        </motion.h1>
+
+        <motion.div
+          className="absolute inset-0 pointer-events-none mix-blend-overlay"
+          style={{
+            background:
+              "linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.85) 50%, transparent 65%)",
+          }}
+          initial={{ x: "-120%" }}
+          animate={phase >= 1 ? { x: "120%" } : { x: "-120%" }}
+          transition={{ duration: 0.9, ease: "easeInOut", delay: 0.15 }}
+        />
+      </div>
 
       <motion.div
         className="mt-6 h-[2px] bg-gradient-to-r from-transparent via-primary to-transparent"
@@ -414,20 +467,35 @@ export default function LoadingIntro({ onComplete }: { onComplete: () => void })
           tabIndex={0}
           aria-label="Skip CocoX intro"
         >
-          {/* Hyperspace warp field */}
-          <WarpField scene={currentScene} />
-
-          {/* Vanishing-point core glow — beat-synced (~150 BPM, 0.4s per beat) */}
+          {/* Warp stage — shakes & punches during the hyperspace run */}
           <motion.div
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full blur-[100px] pointer-events-none mix-blend-screen"
-            style={{
-              width: "50vmax",
-              height: "50vmax",
-              background: "radial-gradient(circle, rgba(249,115,22,0.5), transparent 65%)",
-            }}
-            animate={{ scale: [1, 1.12, 1], opacity: [0.32, 0.6, 0.32] }}
-            transition={{ duration: 0.4, repeat: Infinity, ease: "easeInOut" }}
-          />
+            className="absolute inset-0"
+            animate={
+              currentScene === 1
+                ? { x: [0, -5, 4, -3, 3, 0], y: [0, 4, -3, 3, -4, 0], scale: [1, 1.05, 1.02, 1.05, 1] }
+                : { x: 0, y: 0, scale: 1 }
+            }
+            transition={
+              currentScene === 1
+                ? { duration: 0.4, repeat: Infinity, ease: "linear" }
+                : { duration: 0.4, ease: "easeOut" }
+            }
+          >
+            {/* Hyperspace warp field */}
+            <WarpField scene={currentScene} />
+
+            {/* Vanishing-point core glow — beat-synced (~150 BPM, 0.4s per beat) */}
+            <motion.div
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full blur-[100px] pointer-events-none mix-blend-screen"
+              style={{
+                width: "50vmax",
+                height: "50vmax",
+                background: "radial-gradient(circle, rgba(249,115,22,0.5), transparent 65%)",
+              }}
+              animate={{ scale: [1, 1.12, 1], opacity: [0.32, 0.6, 0.32] }}
+              transition={{ duration: 0.4, repeat: Infinity, ease: "easeInOut" }}
+            />
+          </motion.div>
 
           {/* Film grain */}
           <div

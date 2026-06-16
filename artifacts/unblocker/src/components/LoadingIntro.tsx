@@ -15,7 +15,9 @@ function rampVolume(audio: HTMLAudioElement, to: number, ms: number, onDone?: ()
   let raf = 0;
   const step = (t: number) => {
     const p = Math.min(1, (t - start) / ms);
-    audio.volume = from + (to - from) * p;
+    // Clamp to [0,1] — float drift / overlapping ramps can otherwise push the
+    // value a hair out of range, which throws on HTMLMediaElement.volume.
+    audio.volume = Math.max(0, Math.min(1, from + (to - from) * p));
     if (p < 1) raf = requestAnimationFrame(step);
     else onDone?.();
   };
@@ -285,6 +287,14 @@ function Scene3() {
       exit={{ opacity: 0, filter: "blur(30px)", scale: 2 }}
       transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
     >
+      {/* Reveal burst */}
+      <motion.div
+        className="absolute inset-0 pointer-events-none z-20 mix-blend-screen"
+        style={{ background: "radial-gradient(circle at center, rgba(255,255,255,0.9), transparent 45%)" }}
+        initial={{ opacity: 0 }}
+        animate={phase >= 1 ? { opacity: [0, 0.85, 0] } : { opacity: 0 }}
+        transition={{ duration: 0.55, ease: "easeOut" }}
+      />
       <motion.div
         className="absolute w-[100vw] h-[100vw] rounded-full border border-primary/30 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
         initial={{ scale: 0, opacity: 1 }}
@@ -513,6 +523,33 @@ export default function LoadingIntro({ onComplete }: { onComplete: () => void })
             }}
           />
 
+          {/* CRT scanlines */}
+          <div
+            className="absolute inset-0 z-[51] pointer-events-none opacity-[0.12] mix-blend-overlay"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(0deg, rgba(255,255,255,0.7) 0px, rgba(255,255,255,0.7) 1px, transparent 1px, transparent 3px)",
+            }}
+          />
+
+          {/* Vignette for focus */}
+          <div
+            className="absolute inset-0 z-[51] pointer-events-none"
+            style={{
+              background:
+                "radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0,0.6) 100%)",
+            }}
+          />
+
+          {/* Glitch flash on every scene cut */}
+          <motion.div
+            key={`flash-${currentScene}`}
+            className="absolute inset-0 z-[52] pointer-events-none bg-white"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 0.16, 0, 0.08, 0] }}
+            transition={{ duration: 0.22, ease: "easeOut", times: [0, 0.2, 0.45, 0.65, 1] }}
+          />
+
           {/* Perspective grid */}
           <div className="absolute inset-0 flex items-end justify-center" style={{ perspective: "1000px" }}>
             <motion.div
@@ -525,6 +562,14 @@ export default function LoadingIntro({ onComplete }: { onComplete: () => void })
               transition={{ duration: 2, ease: [0.16, 1, 0.3, 1] }}
             />
           </div>
+
+          {/* Beat pulse — synced to the ~150 BPM soundtrack (0.4s = one beat) */}
+          <motion.div
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[45vw] h-[45vw] rounded-full blur-[120px] pointer-events-none mix-blend-screen"
+            style={{ background: "radial-gradient(circle, rgba(249,115,22,0.4), transparent 70%)" }}
+            animate={{ scale: [1, 1.14, 1], opacity: [0.22, 0.5, 0.22] }}
+            transition={{ duration: 0.4, repeat: Infinity, ease: "easeInOut" }}
+          />
 
           {/* Dynamic glow */}
           <motion.div

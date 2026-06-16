@@ -6,8 +6,8 @@ export function Scene3() {
 
   useEffect(() => {
     const timers = [
-      setTimeout(() => setPhase(1), 500),
-      setTimeout(() => setPhase(2), 1500),
+      setTimeout(() => setPhase(1), 300),
+      setTimeout(() => setPhase(2), 800),
     ];
     return () => timers.forEach(t => clearTimeout(t));
   }, []);
@@ -15,66 +15,35 @@ export function Scene3() {
   return (
     <motion.div 
       className="absolute inset-0 flex flex-col items-center justify-center z-10"
-      initial={{ opacity: 0, scale: 0.9, rotateX: 20 }}
-      animate={{ opacity: 1, scale: 1, rotateX: 0 }}
-      exit={{ opacity: 0, scale: 1.1, rotateX: -20, filter: 'blur(10px)' }}
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, filter: 'blur(20px)' }}
       transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
     >
-      <motion.h2 
-        className="text-[4vw] font-bold text-white mb-[5vh] uppercase tracking-wide"
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
+      <motion.div
+        className="w-[20vw] h-[20vw] rounded-full border-4 border-primary shadow-[0_0_60px_rgba(249,115,22,0.6)] flex flex-col items-center justify-center bg-black/50 backdrop-blur-md"
+        initial={{ scale: 0, opacity: 0 }}
+        animate={phase >= 1 ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 200, damping: 20 }}
       >
-        <span className="text-primary">02.</span> YouTube &rarr; MP4
-      </motion.h2>
-
-      <div className="flex gap-[4vw] items-center justify-center w-full px-[10vw]">
-        {/* YouTube Input Box */}
-        <motion.div 
-          className="w-[30vw] h-[20vh] bg-bg-muted rounded-xl border border-white/10 flex flex-col items-center justify-center p-[2vw]"
-          initial={{ x: -50, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          transition={{ delay: 0.4 }}
-        >
-          <div className="w-full h-[5vh] border border-red-500/50 rounded flex items-center px-4 font-mono text-[1.2vw] text-white/80">
-            youtube.com/watch...
-          </div>
-          <div className="mt-[2vh] w-full h-[4vh] bg-red-600 rounded flex items-center justify-center font-bold text-[1.2vw]">
-            FETCH
-          </div>
-        </motion.div>
-
-        {/* Arrow */}
         <motion.div
-          className="text-primary text-[4vw]"
+          className="text-primary text-[6vw]"
           initial={{ scale: 0 }}
-          animate={phase >= 1 ? { scale: 1, opacity: [0.5, 1, 0.5] } : { scale: 0 }}
-          transition={{ duration: 1, repeat: Infinity }}
+          animate={phase >= 2 ? { scale: 1 } : { scale: 0 }}
+          transition={{ type: "spring", stiffness: 400, damping: 25, delay: 0.2 }}
         >
-          &rarr;
+          <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
         </motion.div>
-
-        {/* Video Player */}
-        <motion.div 
-          className="w-[35vw] h-[25vh] bg-black rounded-xl border border-white/20 overflow-hidden relative flex items-center justify-center shadow-2xl shadow-primary/20"
-          initial={{ x: 50, opacity: 0 }}
-          animate={phase >= 2 ? { x: 0, opacity: 1 } : { x: 50, opacity: 0 }}
-          transition={{ type: "spring", stiffness: 200, damping: 20 }}
+        
+        <motion.h2 
+          className="text-[2.5vw] font-bold text-white mt-4 uppercase tracking-widest"
+          initial={{ opacity: 0, y: 10 }}
+          animate={phase >= 2 ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+          transition={{ duration: 0.4, delay: 0.4 }}
         >
-          <div className="w-0 h-0 border-t-[2vw] border-t-transparent border-l-[3vw] border-l-primary border-b-[2vw] border-b-transparent" />
-          <div className="absolute bottom-0 w-full h-[3vh] bg-white/10 flex items-center px-2">
-            <div className="w-full h-[0.5vh] bg-white/20 rounded overflow-hidden">
-              <motion.div 
-                className="h-full bg-primary"
-                initial={{ width: 0 }}
-                animate={phase >= 2 ? { width: "100%" } : { width: 0 }}
-                transition={{ duration: 2.5, ease: "linear" }}
-              />
-            </div>
-          </div>
-        </motion.div>
-      </div>
+          READY
+        </motion.h2>
+      </motion.div>
     </motion.div>
   );
 }

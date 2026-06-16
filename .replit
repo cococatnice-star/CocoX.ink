@@ -36,6 +36,14 @@ externalPort = 8081
 localPort = 21549
 externalPort = 80
 
+[[ports]]
+localPort = 23584
+externalPort = 3002
+
+[[ports]]
+localPort = 24737
+externalPort = 3001
+
 [nix]
 channel = "stable-25_05"
 

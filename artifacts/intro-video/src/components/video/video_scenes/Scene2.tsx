@@ -6,9 +6,9 @@ export function Scene2() {
 
   useEffect(() => {
     const timers = [
-      setTimeout(() => setPhase(1), 400),
-      setTimeout(() => setPhase(2), 1200),
-      setTimeout(() => setPhase(3), 2200),
+      setTimeout(() => setPhase(1), 200),
+      setTimeout(() => setPhase(2), 1000),
+      setTimeout(() => setPhase(3), 3000),
     ];
     return () => timers.forEach(t => clearTimeout(t));
   }, []);
@@ -16,67 +16,50 @@ export function Scene2() {
   return (
     <motion.div 
       className="absolute inset-0 flex flex-col items-center justify-center z-10"
-      initial={{ opacity: 0, x: -100 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 100, filter: 'blur(10px)' }}
-      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ opacity: 0, scale: 0.9, filter: 'blur(10px)' }}
+      animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, scale: 1.1, filter: 'blur(10px)' }}
+      transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
     >
-      <motion.h2 
-        className="text-[4vw] font-bold text-white mb-[5vh] uppercase tracking-wide"
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
+      <motion.div
+        className="relative flex flex-col items-center"
       >
-        <span className="text-primary">01.</span> Stealth Proxy
-      </motion.h2>
+        <motion.h1 
+          className="text-[12vw] font-black text-white tracking-tighter leading-none"
+          initial={{ y: 50, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 300, damping: 25, delay: 0.2 }}
+        >
+          Coco<span className="text-primary drop-shadow-[0_0_30px_rgba(249,115,22,0.8)]">X</span>
+        </motion.h1>
 
-      <div className="w-[60vw] h-[40vh] bg-bg-muted rounded-xl border border-white/10 shadow-2xl overflow-hidden relative flex flex-col">
-        {/* Browser Top Bar */}
-        <div className="h-[4vh] bg-black/50 border-b border-white/10 flex items-center px-4 gap-2">
-          <div className="flex gap-2">
-            <div className="w-3 h-3 rounded-full bg-red-500/50" />
-            <div className="w-3 h-3 rounded-full bg-yellow-500/50" />
-            <div className="w-3 h-3 rounded-full bg-green-500/50" />
-          </div>
-          <div className="flex-1 flex justify-center">
+        <motion.div 
+          className="mt-8 flex flex-col items-center gap-6"
+          initial={{ opacity: 0 }}
+          animate={phase >= 2 ? { opacity: 1 } : { opacity: 0 }}
+          transition={{ duration: 0.5 }}
+        >
+          <div className="flex items-center gap-4">
             <motion.div 
-              className="w-[40%] h-[2.5vh] bg-black rounded flex items-center px-3 overflow-hidden font-mono text-[1vw] text-white/50"
-            >
-              {phase >= 1 && (
-                <motion.span
-                  initial={{ width: 0 }}
-                  animate={{ width: "100%" }}
-                  transition={{ duration: 1 }}
-                  className="whitespace-nowrap overflow-hidden inline-block"
-                >
-                  discord.com
-                </motion.span>
-              )}
-            </motion.div>
+              className="w-3 h-3 rounded-full bg-primary"
+              animate={{ scale: [1, 1.5, 1], opacity: [0.5, 1, 0.5] }}
+              transition={{ duration: 1.5, repeat: Infinity }}
+            />
+            <h2 className="text-[3vw] font-bold text-white tracking-widest uppercase">
+              CocoX loading ....
+            </h2>
           </div>
-        </div>
 
-        {/* Browser Content */}
-        <div className="flex-1 bg-bg-light relative flex items-center justify-center overflow-hidden">
-          {phase >= 2 && (
+          <div className="w-[30vw] h-[4px] bg-white/10 rounded-full overflow-hidden relative">
             <motion.div 
-              className="absolute inset-0 bg-[#5865F2] flex items-center justify-center"
-              initial={{ scaleY: 0, originY: 0 }}
-              animate={{ scaleY: 1 }}
-              transition={{ duration: 0.5, ease: "circOut" }}
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={phase >= 3 ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
-                transition={{ duration: 0.4 }}
-                className="text-white text-[3vw] font-bold"
-              >
-                UNBLOCKED
-              </motion.div>
-            </motion.div>
-          )}
-        </div>
-      </div>
+              className="absolute top-0 left-0 h-full bg-primary shadow-[0_0_10px_rgba(249,115,22,0.8)]"
+              initial={{ width: "0%" }}
+              animate={{ width: phase >= 3 ? "100%" : "65%" }}
+              transition={{ duration: 2, ease: "easeInOut" }}
+            />
+          </div>
+        </motion.div>
+      </motion.div>
     </motion.div>
   );
 }

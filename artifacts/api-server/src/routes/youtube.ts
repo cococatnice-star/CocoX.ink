@@ -112,14 +112,32 @@ router.get("/youtube/stream", async (req, res): Promise<void> => {
 
   try {
     const yt = await getInnertube();
-    const info = await yt.getInfo(v);
-    // Combined video+audio (progressive) formats keep us from having to mux
-    // separate streams server-side. YouTube caps these at 720p, which is fine.
-    const format = info.chooseFormat({
-      type: "video+audio",
-      quality: "best",
-    });
-    const url = await format.decipher(yt.session.player);
+
+    // YouTube's default WEB client increasingly returns responses with no
+    // streaming data (PO-token / client gating), which makes chooseFormat throw
+    // "Streaming data not available". The mobile clients still hand back
+    // progressive (combined video+audio) formats without a PO token, so try a
+    // few clients in order and use the first that yields a playable URL.
+    const STREAM_CLIENTS = ["IOS", "ANDROID", "MWEB", "WEB"] as const;
+    let url: string | undefined;
+    let lastErr: unknown;
+    for (const client of STREAM_CLIENTS) {
+      try {
+        const info = await yt.getInfo(v, { client });
+        // Combined video+audio (progressive) formats keep us from having to mux
+        // separate streams server-side. YouTube caps these at 720p, which is fine.
+        const format = info.chooseFormat({ type: "video+audio", quality: "best" });
+        url = await format.decipher(yt.session.player);
+        if (url) break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (!url) {
+      req.log.error({ err: lastErr, v }, "No playable YouTube format found");
+      res.status(502).send("Stream failed");
+      return;
+    }
 
     // Defense in depth: the deciphered URL comes from YouTube's player code that
     // we run through node:vm, so treat it as untrusted. Only ever fetch https

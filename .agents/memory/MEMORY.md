@@ -6,3 +6,4 @@
 - [Intro soundtrack & autoplay](intro-audio-autoplay.md) — on-load intro audio is autoplay-blocked; needs gesture-unlock fallback + scoped skip-suppression so the enabling gesture doesn't also dismiss the intro.
 - [Video scaffold typecheck](video-artifact-scaffold.md) — video-js artifacts fail `tsc` out of the box (DOM lib + framer-motion Variant errors in scaffold files); not a regression — only worry if errors hit your own scene files.
 - [Server-side YouTube decipher](youtube-server-decipher.md) — youtubei.js v17 needs a custom Platform.shim.eval; run data.output as an IIFE via node:vm (jintr fails on ClassExpression); SSRF-guard the deciphered URL to *.googlevideo.com.
+- [YouTube MP4 streamer](youtube-mp4-streamer.md) — /api/youtube/stream uses youtubei.js; the WEB client returns NO stream data ("Streaming data not available"), must fetch getInfo with mobile clients (IOS/ANDROID) first.

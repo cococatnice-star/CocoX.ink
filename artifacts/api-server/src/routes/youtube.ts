@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request } from "express";
 import { Innertube, UniversalCache, Platform } from "youtubei.js";
 import vm from "node:vm";
 
@@ -100,6 +100,31 @@ router.get("/youtube/search", async (req, res): Promise<void> => {
   }
 });
 
+// Resolve a playable progressive (video+audio) URL for a video id. YouTube
+// gates clients differently (PO tokens, bot checks on datacenter IPs), so we try
+// several in order and use the first that yields a deciphered URL. Mobile and
+// TV-embedded clients are the most reliable from a server; WEB usually returns
+// no streaming data at all now.
+async function resolveStreamUrl(
+  yt: Innertube,
+  v: string,
+  log: Request["log"],
+): Promise<string | undefined> {
+  const STREAM_CLIENTS = ["IOS", "ANDROID", "TV_EMBEDDED", "MWEB", "WEB"] as const;
+  for (const client of STREAM_CLIENTS) {
+    try {
+      const info = await yt.getInfo(v, { client });
+      // Combined video+audio caps at 720p but avoids server-side muxing.
+      const format = info.chooseFormat({ type: "video+audio", quality: "best" });
+      const url = await format.decipher(yt.session.player);
+      if (url) return url;
+    } catch (err) {
+      log.warn({ err, client, v }, "YouTube stream client attempt failed");
+    }
+  }
+  return undefined;
+}
+
 // GET /api/youtube/stream?v=VIDEO_ID -> the video bytes, streamed from the
 // server so the browser only ever talks to cocox.wtf. Honors HTTP Range so the
 // <video> element can seek and start playing before the whole file arrives.
@@ -111,30 +136,18 @@ router.get("/youtube/stream", async (req, res): Promise<void> => {
   }
 
   try {
-    const yt = await getInnertube();
-
-    // YouTube's default WEB client increasingly returns responses with no
-    // streaming data (PO-token / client gating), which makes chooseFormat throw
-    // "Streaming data not available". The mobile clients still hand back
-    // progressive (combined video+audio) formats without a PO token, so try a
-    // few clients in order and use the first that yields a playable URL.
-    const STREAM_CLIENTS = ["IOS", "ANDROID", "MWEB", "WEB"] as const;
-    let url: string | undefined;
-    let lastErr: unknown;
-    for (const client of STREAM_CLIENTS) {
-      try {
-        const info = await yt.getInfo(v, { client });
-        // Combined video+audio (progressive) formats keep us from having to mux
-        // separate streams server-side. YouTube caps these at 720p, which is fine.
-        const format = info.chooseFormat({ type: "video+audio", quality: "best" });
-        url = await format.decipher(yt.session.player);
-        if (url) break;
-      } catch (err) {
-        lastErr = err;
-      }
+    let yt = await getInnertube();
+    let url = await resolveStreamUrl(yt, v, req.log);
+    if (!url) {
+      // A long-running server can hold a stale player/session (YouTube rotates
+      // its player JS), which breaks deciphering until the client is rebuilt.
+      // Drop the cached instance and try once more with a fresh one.
+      innertubePromise = null;
+      yt = await getInnertube();
+      url = await resolveStreamUrl(yt, v, req.log);
     }
     if (!url) {
-      req.log.error({ err: lastErr, v }, "No playable YouTube format found");
+      req.log.error({ v }, "No playable YouTube format found");
       res.status(502).send("Stream failed");
       return;
     }

@@ -78,7 +78,10 @@ async function safeFetch(
       response = await fetch(current.toString(), {
         method,
         headers: { ...hdrs, Referer: current.origin },
-        body: method === "GET" || method === "HEAD" ? undefined : body,
+        body:
+          method === "GET" || method === "HEAD" || !body
+            ? undefined
+            : new Uint8Array(body),
         redirect: "manual",
         signal: controller.signal,
       });

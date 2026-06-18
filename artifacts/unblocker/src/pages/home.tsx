@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play, Power, LayoutGrid, Compass, Gamepad2 } from "lucide-react";
+import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play, Power, LayoutGrid, Compass } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -10,7 +10,6 @@ import hotdamVideo from "@assets/hotdam_video.mp4";
 import reallygngVideo from "@assets/reallygng_video.mp4";
 import daviddalyVideo from "@assets/ssstik.io_@daviddaly10_1780695888053_1780695930436.mp4";
 import misterwackVideo from "@assets/ssstik.io_@misterwack_1780701384382_1780701398321.mp4";
-import blooketCheat from "@assets/blooket_cheat.txt?raw";
 import everyoneAudio from "@assets/everyone_audio.mp3";
 import shutdownAudio from "@assets/ytmp3free.cc_mild-high-club-homage-instrumental-slowed-intro-l_1781564850726.mp3";
 import bypassAudio from "@assets/ytmp3free.cc_fnaf-freddys-music-box-nostalgic-version-slowed-r_1781565674214.mp3";
@@ -920,9 +919,6 @@ export default function Home() {
       } else if (e.key.toLowerCase() === "q" && e.shiftKey) {
         // Shift+q plays the reallygng video full screen.
         setShowReallygng(true);
-      } else if (e.key.toLowerCase() === "c" && e.shiftKey) {
-        // Shift+c injects the Blooket cheat into the proxied page.
-        injectBlooket();
       } else if (e.key === "Escape") {
         setShowConfirm(false);
         setShowLagNotice(false);
@@ -1056,45 +1052,6 @@ export default function Home() {
     }
     setYtMp4Error(false);
     setYtMp4Id(id);
-  };
-
-  // Open Blooket through our own UV engine (same-origin, so we can inject later).
-  const openBlooket = async () => {
-    const token = ++navToken.current;
-    setEngine(UV_ENGINE);
-    setAddress("blooket.com");
-    armLoad();
-    try {
-      await ensureUvReady();
-      if (navToken.current !== token) return;
-      const nextSrc = encodeUvUrl(toTarget("https://www.blooket.com"));
-      // setEngine(uv) above makes currentSrc track selfSrc, so the iframe will
-      // navigate to Blooket even if selfSrc already held this URL on a prior
-      // engine. (Don't call refresh() here — it would use a stale currentSrc.)
-      setSelfSrc(nextSrc);
-    } catch {
-      if (navToken.current !== token) return;
-      if (loadTimer.current) window.clearTimeout(loadTimer.current);
-      setLoading(false);
-      setLoadFailed(true);
-    }
-  };
-
-  // Inject the Blooket cheat script into the proxied page (Shift+C). Because the
-  // UV engine serves the page from our own origin, the iframe document is
-  // same-origin and we can append a script that runs in its context.
-  const injectBlooket = () => {
-    const iframe = iframeRef.current;
-    if (!iframe) return;
-    try {
-      const doc = iframe.contentDocument || iframe.contentWindow?.document;
-      if (!doc) return;
-      const script = doc.createElement("script");
-      script.textContent = blooketCheat;
-      (doc.body || doc.documentElement).appendChild(script);
-    } catch {
-      // Cross-origin page or not loaded yet — nothing we can do.
-    }
   };
 
   // Per-device accounts (name + PIN) stored in localStorage. The real "secret"
@@ -2192,15 +2149,6 @@ export default function Home() {
               </motion.button>
 
               <button
-                onClick={() => void openBlooket()}
-                className="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-all shrink-0"
-                data-testid="btn-blooket"
-                title="Open Blooket"
-              >
-                Blooket
-              </button>
-
-              <button
                 onClick={() => setShowYtMp4(true)}
                 className="flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 active:scale-95 transition-all shrink-0"
                 data-testid="btn-yt-mp4"
@@ -2451,16 +2399,6 @@ export default function Home() {
                           onClick: () => {
                             changeEngine("self");
                             setShowLauncher(false);
-                          },
-                        },
-                        {
-                          key: "blooket",
-                          label: "Blooket",
-                          desc: "Open with cheats",
-                          icon: Gamepad2,
-                          onClick: () => {
-                            setShowLauncher(false);
-                            void openBlooket();
                           },
                         },
                         {

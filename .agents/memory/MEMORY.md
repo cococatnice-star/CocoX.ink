@@ -7,3 +7,4 @@
 - [Video scaffold typecheck](video-artifact-scaffold.md) — video-js artifacts fail `tsc` out of the box (DOM lib + framer-motion Variant errors in scaffold files); not a regression — only worry if errors hit your own scene files.
 - [Server-side YouTube decipher](youtube-server-decipher.md) — youtubei.js v17 needs a custom Platform.shim.eval; run data.output as an IIFE via node:vm (jintr fails on ClassExpression); SSRF-guard the deciphered URL to *.googlevideo.com.
 - [YouTube MP4 streamer](youtube-mp4-streamer.md) — /api/youtube/stream uses youtubei.js; the WEB client returns NO stream data ("Streaming data not available"), must fetch getInfo with mobile clients (IOS/ANDROID) first.
+- [YouTube home-relay key sync](youtube-relay-key-sync.md) — pin COCOX_RELAY_KEY via one PowerShell line; verify relay (tunnel 204 probe) + secret (dev-server sha log) independently since bash env is stale; keep YT_RELAY_URL prod-only.

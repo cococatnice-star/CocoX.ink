@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play, Power, LayoutGrid, Compass, Gamepad2, Shield, Youtube } from "lucide-react";
+import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play, Power, LayoutGrid, Compass, Gamepad2 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -93,10 +93,7 @@ type Engine = {
 };
 const ENGINES: Engine[] = [
   { id: "self", label: "CocoX Lite", kind: "self" },
-  { id: "yt", label: "YouTube", kind: "youtube" },
   { id: "kiwi", label: "Kiwi", kind: "external", url: "https://kahoot.cc/kiwi.html" },
-  { id: "croxy", label: "Croxy", kind: "external", url: "https://www.croxyproxy.com" },
-  { id: "invisi", label: "Invisi", kind: "external", url: "https://invisiproxy.com" },
 ];
 
 // The Ultraviolet engine is no longer in the selectable list, but Blooket still
@@ -2415,16 +2412,6 @@ export default function Home() {
                           },
                         },
                         {
-                          key: "yt",
-                          label: "YouTube",
-                          desc: "Cookie-free watcher",
-                          icon: Youtube,
-                          onClick: () => {
-                            changeEngine("yt");
-                            setShowLauncher(false);
-                          },
-                        },
-                        {
                           key: "blooket",
                           label: "Blooket",
                           desc: "Open with cheats",
@@ -2432,26 +2419,6 @@ export default function Home() {
                           onClick: () => {
                             setShowLauncher(false);
                             void openBlooket();
-                          },
-                        },
-                        {
-                          key: "croxy",
-                          label: "Croxy",
-                          desc: "Croxy proxy",
-                          icon: Shield,
-                          onClick: () => {
-                            changeEngine("croxy");
-                            setShowLauncher(false);
-                          },
-                        },
-                        {
-                          key: "invisi",
-                          label: "Invisi",
-                          desc: "Invisi proxy",
-                          icon: Shield,
-                          onClick: () => {
-                            changeEngine("invisi");
-                            setShowLauncher(false);
                           },
                         },
                         {

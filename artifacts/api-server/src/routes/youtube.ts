@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Request } from "express";
 import { Innertube, UniversalCache, Platform } from "youtubei.js";
 import vm from "node:vm";
+import crypto from "node:crypto";
 
 const router: IRouter = Router();
 
@@ -252,6 +253,16 @@ async function resolveDirect(
 // <video> element can seek and start playing before the whole file arrives.
 router.get("/youtube/stream", async (req, res): Promise<void> => {
   const v = Array.isArray(req.query.v) ? req.query.v[0] : req.query.v;
+  req.log.info(
+    {
+      relayUrlSet: Boolean(RELAY_URL),
+      relayKeyLen: RELAY_KEY ? RELAY_KEY.length : 0,
+      relayKeySha: RELAY_KEY
+        ? crypto.createHash("sha256").update(RELAY_KEY).digest("hex").slice(0, 12)
+        : null,
+    },
+    "DEBUG relay key fingerprint",
+  );
   if (typeof v !== "string" || !ID_RE.test(v)) {
     res.status(400).send("Invalid video id");
     return;

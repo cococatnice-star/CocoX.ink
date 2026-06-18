@@ -29,19 +29,31 @@ const ytFetch = async (
     req.method === "GET" || req.method === "HEAD"
       ? undefined
       : new Uint8Array(await req.arrayBuffer());
-  return fetch(RELAY_URL, {
-    method: "POST",
-    headers: {
-      "x-relay-key": RELAY_KEY,
-      "x-relay-url": req.url,
-      "x-relay-method": req.method,
-      "x-relay-headers": Buffer.from(JSON.stringify(headers)).toString("base64"),
-    },
-    body,
-    // The relay returns the target's status (incl. 3xx) directly; don't let our
-    // POST follow a target redirect against the relay's own origin.
-    redirect: "manual",
-  });
+  // Guard the connect/headers phase with a timeout so a flaky home tunnel can't
+  // hang a request forever. Cleared once headers arrive, so it never aborts an
+  // in-progress media stream.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    return await fetch(RELAY_URL, {
+      method: "POST",
+      headers: {
+        "x-relay-key": RELAY_KEY,
+        "x-relay-url": req.url,
+        "x-relay-method": req.method,
+        "x-relay-headers": Buffer.from(JSON.stringify(headers)).toString(
+          "base64",
+        ),
+      },
+      body,
+      // The relay returns the target's status (incl. 3xx) directly; don't let
+      // our POST follow a target redirect against the relay's own origin.
+      redirect: "manual",
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 // youtubei.js v17 ships no JavaScript evaluator by default, so deciphering

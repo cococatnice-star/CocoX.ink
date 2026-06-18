@@ -46,12 +46,24 @@ async function readBody(req) {
   return chunks.length ? Buffer.concat(chunks) : undefined;
 }
 
+// Timeout guards the connect/headers phase only; it's cleared as soon as the
+// response resolves, so streaming a long video body is never interrupted.
+async function fetchOnce(url, method, headers, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    return await fetch(url, { method, headers, body, redirect: "manual", signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Follow redirects manually so every hop stays inside the allowlist.
 async function fetchFollow(url, method, headers, body) {
   let current = url;
   for (let i = 0; i < 6; i++) {
     if (!allowed(current)) throw new Error("host not allowed");
-    const res = await fetch(current, { method, headers, body, redirect: "manual" });
+    const res = await fetchOnce(current, method, headers, body);
     if (res.status < 300 || res.status >= 400) return res;
     const loc = res.headers.get("location");
     await res.body?.cancel?.();

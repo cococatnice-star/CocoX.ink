@@ -96,6 +96,10 @@ const ENGINES: Engine[] = [
   { id: "kiwi", label: "Kiwi", kind: "external", url: "https://kahoot.cc/kiwi.html" },
 ];
 
+// Shown in the launcher status badge alongside the "all systems operational"
+// indicator. Bump this when shipping a noticeable change.
+const APP_VERSION = "v1.0";
+
 // The Ultraviolet engine is no longer in the selectable list, but Blooket still
 // drives the iframe through it (same-origin, so the cheat script can be injected).
 const UV_ENGINE: Engine = { id: "uv", label: "CocoX", kind: "uv" };
@@ -2374,11 +2378,23 @@ export default function Home() {
                 >
                   <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-center px-5 py-8">
                     <motion.div
-                      className="mb-6 text-center"
+                      className="mb-6 flex flex-col items-center text-center"
                       initial={{ opacity: 0, y: -12 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.05, type: "spring", damping: 18, stiffness: 220 }}
                     >
+                      <div
+                        className="mb-3 flex items-center gap-2 rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1"
+                        data-testid="launcher-status"
+                      >
+                        <span className="relative flex h-2 w-2">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
+                          <span className="relative inline-flex h-2 w-2 rounded-full bg-green-400" />
+                        </span>
+                        <span className="text-xs font-semibold text-green-400">
+                          {APP_VERSION} · All systems operational
+                        </span>
+                      </div>
                       <h1 className="text-3xl font-extrabold text-foreground">
                         Welcome to{" "}
                         <motion.span

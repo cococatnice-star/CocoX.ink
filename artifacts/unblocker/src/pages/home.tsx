@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play, Power } from "lucide-react";
+import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play, Power, LayoutGrid, Compass, Gamepad2, Shield, Youtube } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
 import blockedImage from "@assets/60f1c72b3ee90b01ad321242_Blocked_Websites_Blog__1780363646921.png";
@@ -334,6 +334,9 @@ export default function Home() {
   // service worker, so it keeps working on locked-down school devices where UV
   // can't install its worker.
   const [showYtMp4, setShowYtMp4] = useState(false);
+  // When the hidden panel opens, show a launcher menu of the available tools
+  // first (Kiwi, YT MP4, etc.) instead of dropping straight into a proxy engine.
+  const [showLauncher, setShowLauncher] = useState(true);
   const [ytMp4Url, setYtMp4Url] = useState("");
   const [ytMp4Id, setYtMp4Id] = useState<string | null>(null);
   const [ytMp4Error, setYtMp4Error] = useState(false);
@@ -1128,6 +1131,7 @@ export default function Home() {
           bypassModeRef.current) &&
         !isOwnerRef.current;
       if (!lockedOut) {
+        setShowLauncher(true);
         setIsOpen(true);
       }
     }, 1300);
@@ -1914,6 +1918,7 @@ export default function Home() {
                   if ((updateMode || shutdownMode || bypassMode) && !isOwner) {
                     openPasswordModal();
                   } else {
+                    setShowLauncher(true);
                     setIsOpen(true);
                   }
                 }}
@@ -2090,6 +2095,19 @@ export default function Home() {
             {/* Top bar */}
             <div className="flex items-center gap-2 border-b border-border bg-card px-3 py-2 shrink-0">
               <span className="text-base font-extrabold text-primary mr-1 shrink-0">CocoX</span>
+
+              <button
+                onClick={() => setShowLauncher(true)}
+                className={`p-1.5 rounded-lg transition-colors ${
+                  showLauncher
+                    ? "bg-primary/20 text-primary"
+                    : "hover:bg-accent"
+                }`}
+                data-testid="btn-menu"
+                title="Open menu"
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </button>
 
               <button
                 onClick={refresh}
@@ -2348,6 +2366,138 @@ export default function Home() {
 
             {/* Embedded kiwi proxy browser */}
             <div className="flex-1 overflow-hidden relative">
+              {showLauncher && (
+                <div
+                  className="absolute inset-0 z-20 overflow-y-auto bg-background"
+                  data-testid="launcher"
+                >
+                  <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-center px-5 py-8">
+                    <div className="mb-6 text-center">
+                      <h1 className="text-3xl font-extrabold text-foreground">
+                        Welcome to <span className="text-primary">CocoX</span>
+                      </h1>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Pick a tool to get started.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {[
+                        {
+                          key: "kiwi",
+                          label: "Kiwi",
+                          desc: "Kiwi browser unblocker",
+                          icon: Compass,
+                          primary: true,
+                          onClick: () => {
+                            changeEngine("kiwi");
+                            setShowLauncher(false);
+                          },
+                        },
+                        {
+                          key: "yt-mp4",
+                          label: "YT MP4",
+                          desc: "Play YouTube as MP4",
+                          icon: Play,
+                          primary: true,
+                          onClick: () => {
+                            setShowLauncher(false);
+                            setShowYtMp4(true);
+                          },
+                        },
+                        {
+                          key: "self",
+                          label: "CocoX Lite",
+                          desc: "Built-in web browser",
+                          icon: Globe,
+                          onClick: () => {
+                            changeEngine("self");
+                            setShowLauncher(false);
+                          },
+                        },
+                        {
+                          key: "yt",
+                          label: "YouTube",
+                          desc: "Cookie-free watcher",
+                          icon: Youtube,
+                          onClick: () => {
+                            changeEngine("yt");
+                            setShowLauncher(false);
+                          },
+                        },
+                        {
+                          key: "blooket",
+                          label: "Blooket",
+                          desc: "Open with cheats",
+                          icon: Gamepad2,
+                          onClick: () => {
+                            setShowLauncher(false);
+                            void openBlooket();
+                          },
+                        },
+                        {
+                          key: "croxy",
+                          label: "Croxy",
+                          desc: "Croxy proxy",
+                          icon: Shield,
+                          onClick: () => {
+                            changeEngine("croxy");
+                            setShowLauncher(false);
+                          },
+                        },
+                        {
+                          key: "invisi",
+                          label: "Invisi",
+                          desc: "Invisi proxy",
+                          icon: Shield,
+                          onClick: () => {
+                            changeEngine("invisi");
+                            setShowLauncher(false);
+                          },
+                        },
+                        {
+                          key: "vpn",
+                          label: "VPN",
+                          desc: "Pick a location",
+                          icon: Globe,
+                          // VPN is a settings modal layered on top, not a
+                          // destination — keep the launcher behind it so closing
+                          // the picker returns here instead of a blank engine.
+                          onClick: () => setShowVpn(true),
+                        },
+                      ].map((tool) => (
+                        <motion.button
+                          key={tool.key}
+                          whileHover={{ scale: 1.03, y: -2 }}
+                          whileTap={{ scale: 0.97 }}
+                          onClick={tool.onClick}
+                          className={`flex flex-col items-center gap-2 rounded-2xl border p-5 text-center transition-colors ${
+                            tool.primary
+                              ? "border-primary bg-primary/10 hover:bg-primary/20"
+                              : "border-border bg-card hover:bg-accent"
+                          }`}
+                          data-testid={`launch-${tool.key}`}
+                        >
+                          <span
+                            className={`flex h-12 w-12 items-center justify-center rounded-full ${
+                              tool.primary
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-primary/10 text-primary"
+                            }`}
+                          >
+                            <tool.icon className="h-6 w-6" />
+                          </span>
+                          <span className="text-sm font-bold text-foreground">
+                            {tool.label}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {tool.desc}
+                          </span>
+                        </motion.button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
               <iframe
                 ref={iframeRef}
                 src={currentSrc}

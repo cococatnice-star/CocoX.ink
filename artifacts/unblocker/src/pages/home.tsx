@@ -2363,21 +2363,47 @@ export default function Home() {
 
             {/* Embedded kiwi proxy browser */}
             <div className="flex-1 overflow-hidden relative">
+              <AnimatePresence>
               {showLauncher && (
-                <div
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, transition: { duration: 0.15 } }}
                   className="absolute inset-0 z-20 overflow-y-auto bg-background"
                   data-testid="launcher"
                 >
                   <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-center px-5 py-8">
-                    <div className="mb-6 text-center">
+                    <motion.div
+                      className="mb-6 text-center"
+                      initial={{ opacity: 0, y: -12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.05, type: "spring", damping: 18, stiffness: 220 }}
+                    >
                       <h1 className="text-3xl font-extrabold text-foreground">
-                        Welcome to <span className="text-primary">CocoX</span>
+                        Welcome to{" "}
+                        <motion.span
+                          className="text-primary inline-block"
+                          animate={{ scale: [1, 1.08, 1] }}
+                          transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+                        >
+                          CocoX
+                        </motion.span>
                       </h1>
                       <p className="mt-1 text-sm text-muted-foreground">
                         Pick a tool to get started.
                       </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    </motion.div>
+                    <motion.div
+                      className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+                      initial="hidden"
+                      animate="show"
+                      variants={{
+                        hidden: {},
+                        show: {
+                          transition: { staggerChildren: 0.07, delayChildren: 0.12 },
+                        },
+                      }}
+                    >
                       {[
                         {
                           key: "kiwi",
@@ -2434,17 +2460,28 @@ export default function Home() {
                       ].map((tool) => (
                         <motion.button
                           key={tool.key}
-                          whileHover={{ scale: 1.03, y: -2 }}
-                          whileTap={{ scale: 0.97 }}
+                          variants={{
+                            hidden: { opacity: 0, y: 24, scale: 0.9 },
+                            show: {
+                              opacity: 1,
+                              y: 0,
+                              scale: 1,
+                              transition: { type: "spring", damping: 16, stiffness: 240 },
+                            },
+                          }}
+                          whileHover={{ scale: 1.05, y: -4 }}
+                          whileTap={{ scale: 0.95 }}
                           onClick={tool.onClick}
-                          className={`flex flex-col items-center gap-2 rounded-2xl border p-5 text-center transition-colors ${
+                          className={`group flex flex-col items-center gap-2 rounded-2xl border p-5 text-center transition-colors ${
                             tool.primary
                               ? "border-primary bg-primary/10 hover:bg-primary/20"
                               : "border-border bg-card hover:bg-accent"
                           }`}
                           data-testid={`launch-${tool.key}`}
                         >
-                          <span
+                          <motion.span
+                            whileHover={{ rotate: [0, -8, 8, -4, 0], scale: 1.12 }}
+                            transition={{ duration: 0.5 }}
                             className={`flex h-12 w-12 items-center justify-center rounded-full ${
                               tool.primary
                                 ? "bg-primary text-primary-foreground"
@@ -2452,7 +2489,7 @@ export default function Home() {
                             }`}
                           >
                             <tool.icon className="h-6 w-6" />
-                          </span>
+                          </motion.span>
                           <span className="text-sm font-bold text-foreground">
                             {tool.label}
                           </span>
@@ -2461,10 +2498,11 @@ export default function Home() {
                           </span>
                         </motion.button>
                       ))}
-                    </div>
+                    </motion.div>
                   </div>
-                </div>
+                </motion.div>
               )}
+              </AnimatePresence>
               <iframe
                 ref={iframeRef}
                 src={currentSrc}

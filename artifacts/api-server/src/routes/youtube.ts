@@ -4,6 +4,46 @@ import vm from "node:vm";
 
 const router: IRouter = Router();
 
+// YouTube blocks server-to-server requests from datacenter IPs (our deployment),
+// returning no stream data for any client. The fix is a "home proxy" relay
+// running on a residential connection: when YT_RELAY_URL / YT_RELAY_KEY are set,
+// every YouTube request (player API *and* media bytes) is tunneled through it so
+// it egresses from the home IP. The googlevideo media URL is then locked to that
+// same home IP and we fetch it through the same relay, so the IP matches. Without
+// the relay configured (e.g. in dev, which is not a datacenter IP) we fetch
+// directly. See tools/cocox-home-proxy/.
+const RELAY_URL = process.env.YT_RELAY_URL;
+const RELAY_KEY = process.env.YT_RELAY_KEY;
+
+const ytFetch = async (
+  input: Parameters<typeof fetch>[0],
+  init?: RequestInit,
+): Promise<Response> => {
+  if (!RELAY_URL || !RELAY_KEY) return fetch(input, init);
+  const req = new Request(input, init);
+  const headers: Record<string, string> = {};
+  req.headers.forEach((v, k) => {
+    headers[k] = v;
+  });
+  const body =
+    req.method === "GET" || req.method === "HEAD"
+      ? undefined
+      : new Uint8Array(await req.arrayBuffer());
+  return fetch(RELAY_URL, {
+    method: "POST",
+    headers: {
+      "x-relay-key": RELAY_KEY,
+      "x-relay-url": req.url,
+      "x-relay-method": req.method,
+      "x-relay-headers": Buffer.from(JSON.stringify(headers)).toString("base64"),
+    },
+    body,
+    // The relay returns the target's status (incl. 3xx) directly; don't let our
+    // POST follow a target redirect against the relay's own origin.
+    redirect: "manual",
+  });
+};
+
 // youtubei.js v17 ships no JavaScript evaluator by default, so deciphering
 // stream URLs throws unless we provide one. The script in `data.output` already
 // defines a `process(...)` function with the cipher args inlined and ends with a
@@ -22,15 +62,17 @@ Platform.shim.eval = ((data: { output: string }) => {
 }) as typeof Platform.shim.eval;
 
 // A single shared Innertube client. Creating one fetches YouTube's player code
-// (needed to decipher stream URLs), so we do it once and reuse it. If creation
-// fails (e.g. YouTube briefly blocks the server IP) we retry on the next call
-// rather than caching a broken instance.
+// (needed to decipher stream URLs), so we do it once and reuse it. All of its
+// network goes through ytFetch (the home relay when configured). If creation
+// fails (e.g. YouTube briefly blocks the IP) we retry on the next call rather
+// than caching a broken instance.
 let innertubePromise: Promise<Innertube> | null = null;
 function getInnertube(): Promise<Innertube> {
   if (!innertubePromise) {
     innertubePromise = Innertube.create({
       cache: new UniversalCache(false),
       generate_session_locally: true,
+      fetch: ytFetch as unknown as typeof fetch,
     }).catch((err) => {
       innertubePromise = null;
       throw err;
@@ -101,9 +143,8 @@ router.get("/youtube/search", async (req, res): Promise<void> => {
 });
 
 // Defense in depth: stream URLs come from YouTube's player code (run through
-// node:vm) or a third-party resolver, so treat them as untrusted. Only ever
-// accept https YouTube media hosts — this keeps the stream endpoint from
-// becoming an SSRF primitive.
+// node:vm), so treat them as untrusted. Only ever accept https YouTube media
+// hosts — this keeps the stream endpoint from becoming an SSRF primitive.
 function asYouTubeMediaUrl(raw: string | undefined): URL | null {
   if (!raw) return null;
   let u: URL;
@@ -120,9 +161,9 @@ function asYouTubeMediaUrl(raw: string | undefined): URL | null {
 }
 
 // Fetch a YouTube media URL while keeping the SSRF allowlist intact across
-// redirects. Node's default `redirect: "follow"` would only validate the first
-// hop, so a crafted 30x Location could escape to an arbitrary host. We follow
-// manually and re-validate every hop against asYouTubeMediaUrl.
+// redirects. We follow manually and re-validate every hop against
+// asYouTubeMediaUrl, so a crafted 30x Location can't escape to another host.
+// Goes through ytFetch so media bytes use the home relay when configured.
 async function fetchYouTubeMedia(
   target: URL,
   init: RequestInit,
@@ -130,7 +171,7 @@ async function fetchYouTubeMedia(
   const MAX_REDIRECTS = 5;
   let current = target;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await fetch(current, { ...init, redirect: "manual" });
+    const res = await ytFetch(current, { ...init, redirect: "manual" });
     if (res.status < 300 || res.status >= 400) return res;
     const location = res.headers.get("location");
     await res.body?.cancel();
@@ -142,9 +183,9 @@ async function fetchYouTubeMedia(
   throw new Error("too many redirects");
 }
 
-// A deciphered/resolved URL is not proof of playability — some come back and
-// then 403 on fetch. Probe with a tiny range request and only commit a URL
-// whose bytes actually flow.
+// A deciphered URL is not proof of playability — some clients hand back URLs
+// that 403 on fetch. Probe with a tiny range request and only commit a URL whose
+// bytes actually flow.
 async function probePlayable(target: URL): Promise<boolean> {
   const probe = await fetchYouTubeMedia(target, {
     headers: { Range: "bytes=0-1" },
@@ -153,16 +194,14 @@ async function probePlayable(target: URL): Promise<boolean> {
   return probe.ok || probe.status === 206;
 }
 
-// --- Resolver 1: direct via youtubei.js -----------------------------------
-// Works from residential IPs (e.g. the dev environment). On datacenter IPs
-// (our deployment) YouTube refuses stream data to every client, so this comes
-// up empty there and we fall back to the third-party resolver below.
+// Resolve a *playable* progressive (video+audio) URL for a video id. YouTube
+// gates clients differently, so we try several in order; mobile clients return
+// directly-fetchable URLs and work from most IPs, so try them first.
 async function resolveStreamUrl(
   yt: Innertube,
   v: string,
   log: Request["log"],
 ): Promise<URL | undefined> {
-  // Mobile clients return directly-fetchable progressive URLs from most IPs.
   const STREAM_CLIENTS = ["IOS", "ANDROID", "WEB", "MWEB", "TV_EMBEDDED"] as const;
   for (const client of STREAM_CLIENTS) {
     try {
@@ -187,80 +226,13 @@ async function resolveDirect(
   let yt = await getInnertube();
   let target = await resolveStreamUrl(yt, v, log);
   if (!target) {
-    // A long-running server can hold a stale player/session (YouTube rotates
-    // its player JS), which breaks deciphering until the client is rebuilt.
+    // A long-running server can hold a stale player/session (YouTube rotates its
+    // player JS), which breaks deciphering until the client is rebuilt.
     innertubePromise = null;
     yt = await getInnertube();
     target = await resolveStreamUrl(yt, v, log);
   }
   return target;
-}
-
-// --- Resolver 2: third-party download API ---------------------------------
-// YouTube blocks server-to-server requests from datacenter IPs, so the direct
-// resolver fails on our deployment. This API runs from clean IPs and hands back
-// signed googlevideo URLs we can then stream. Requires RAPIDAPI_KEY; when it is
-// absent this resolver is a no-op and we rely solely on the direct path.
-const RAPIDAPI_HOST = "ytstream-download-youtube-videos.p.rapidapi.com";
-
-interface YtStreamFormat {
-  url?: string;
-  mimeType?: string;
-  qualityLabel?: string;
-  height?: number;
-}
-
-function qualityRank(f: YtStreamFormat): number {
-  if (typeof f.height === "number") return f.height;
-  const m =
-    typeof f.qualityLabel === "string" ? f.qualityLabel.match(/(\d+)/) : null;
-  return m ? Number(m[1]) : 0;
-}
-
-async function resolveViaRapidApi(
-  v: string,
-  log: Request["log"],
-): Promise<URL | undefined> {
-  const key = process.env.RAPIDAPI_KEY;
-  if (!key) return undefined;
-
-  let data: { formats?: YtStreamFormat[] };
-  try {
-    const res = await fetch(
-      `https://${RAPIDAPI_HOST}/dl?id=${encodeURIComponent(v)}`,
-      { headers: { "x-rapidapi-key": key, "x-rapidapi-host": RAPIDAPI_HOST } },
-    );
-    if (!res.ok) {
-      log.warn({ v, status: res.status }, "RapidAPI YouTube resolve failed");
-      return undefined;
-    }
-    data = (await res.json()) as { formats?: YtStreamFormat[] };
-  } catch (err) {
-    log.warn({ err, v }, "RapidAPI YouTube request error");
-    return undefined;
-  }
-
-  // Progressive (video+audio) mp4 formats only, highest quality first.
-  const candidates = (data.formats ?? [])
-    .filter(
-      (f) =>
-        typeof f.url === "string" &&
-        typeof f.mimeType === "string" &&
-        /video\/mp4/i.test(f.mimeType),
-    )
-    .sort((a, b) => qualityRank(b) - qualityRank(a));
-
-  for (const f of candidates) {
-    const target = asYouTubeMediaUrl(f.url);
-    if (!target) continue;
-    try {
-      if (await probePlayable(target)) return target;
-      log.warn({ v }, "RapidAPI stream URL not playable");
-    } catch (err) {
-      log.warn({ err, v }, "RapidAPI stream probe error");
-    }
-  }
-  return undefined;
 }
 
 // GET /api/youtube/stream?v=VIDEO_ID -> the video bytes, streamed from the
@@ -274,20 +246,7 @@ router.get("/youtube/stream", async (req, res): Promise<void> => {
   }
 
   try {
-    // In production (datacenter IP) the direct path can't reach YouTube, so try
-    // the third-party API first; in dev the direct path is free and fast, so try
-    // it first and only spend an API call if it fails. Either way we fall back
-    // to the other resolver.
-    const resolvers =
-      process.env.NODE_ENV === "production"
-        ? [resolveViaRapidApi, resolveDirect]
-        : [resolveDirect, resolveViaRapidApi];
-
-    let target: URL | undefined;
-    for (const resolve of resolvers) {
-      target = await resolve(v, req.log);
-      if (target) break;
-    }
+    const target = await resolveDirect(v, req.log);
     if (!target) {
       req.log.error({ v }, "No playable YouTube format found");
       res.status(502).send("Stream failed");

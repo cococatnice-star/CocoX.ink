@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// CocoX home proxy relay.
+//
+// Run this on a home computer (a normal residential internet connection).
+// The CocoX server routes its YouTube requests through this relay, so they
+// egress from your home IP instead of the datacenter IP that YouTube blocks.
+//
+// It only ever forwards requests to YouTube/Google media hosts, and it requires
+// a secret key, so it is NOT an open proxy.
+//
+// Usage:
+//   node relay.mjs
+// then expose it with a free tunnel, e.g.:
+//   cloudflared tunnel --url http://localhost:8787
+// Give the CocoX agent the printed RELAY KEY and your public tunnel URL.
+
+import http from "node:http";
+import crypto from "node:crypto";
+import { Readable } from "node:stream";
+
+const PORT = Number(process.env.PORT || 8787);
+let KEY = process.env.COCOX_RELAY_KEY;
+if (!KEY) KEY = crypto.randomBytes(24).toString("hex");
+
+// Only forward to YouTube/Google media hosts — keeps this from being abused as
+// a general-purpose open proxy.
+const ALLOW = [
+  /(^|\.)googlevideo\.com$/i,
+  /(^|\.)youtube\.com$/i,
+  /(^|\.)googleapis\.com$/i,
+  /(^|\.)ytimg\.com$/i,
+  /(^|\.)google\.com$/i,
+];
+function allowed(u) {
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" && ALLOW.some((re) => re.test(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
+async function readBody(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  return chunks.length ? Buffer.concat(chunks) : undefined;
+}
+
+// Follow redirects manually so every hop stays inside the allowlist.
+async function fetchFollow(url, method, headers, body) {
+  let current = url;
+  for (let i = 0; i < 6; i++) {
+    if (!allowed(current)) throw new Error("host not allowed");
+    const res = await fetch(current, { method, headers, body, redirect: "manual" });
+    if (res.status < 300 || res.status >= 400) return res;
+    const loc = res.headers.get("location");
+    await res.body?.cancel?.();
+    if (!loc) return res;
+    current = new URL(loc, current).toString();
+  }
+  throw new Error("too many redirects");
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    if (req.method !== "POST" || req.headers["x-relay-key"] !== KEY) {
+      res.writeHead(403);
+      res.end("forbidden");
+      return;
+    }
+    const target = String(req.headers["x-relay-url"] || "");
+    const method = String(req.headers["x-relay-method"] || "GET");
+    let headers = {};
+    try {
+      headers = JSON.parse(
+        Buffer.from(String(req.headers["x-relay-headers"] || ""), "base64").toString(),
+      );
+    } catch {
+      headers = {};
+    }
+    if (!allowed(target)) {
+      res.writeHead(400);
+      res.end("bad target");
+      return;
+    }
+    // Drop hop-by-hop headers and force identity encoding so content-length
+    // stays accurate when we pass the response back.
+    const fwd = {};
+    for (const [k, v] of Object.entries(headers)) {
+      const lk = k.toLowerCase();
+      if (["host", "content-length", "connection", "accept-encoding"].includes(lk)) continue;
+      fwd[k] = v;
+    }
+    fwd["accept-encoding"] = "identity";
+
+    const reqBody = method === "GET" || method === "HEAD" ? undefined : await readBody(req);
+    const upstream = await fetchFollow(target, method, fwd, reqBody);
+
+    const outHeaders = {};
+    upstream.headers.forEach((v, k) => {
+      const lk = k.toLowerCase();
+      if (["content-encoding", "transfer-encoding", "connection"].includes(lk)) return;
+      outHeaders[k] = v;
+    });
+    res.writeHead(upstream.status, outHeaders);
+    if (upstream.body) Readable.fromWeb(upstream.body).pipe(res);
+    else res.end();
+  } catch (e) {
+    if (!res.headersSent) res.writeHead(502);
+    res.end("relay error: " + (e && e.message ? e.message : "unknown"));
+  }
+});
+
+server.listen(PORT, () => {
+  console.log("");
+  console.log("  CocoX home proxy is running.");
+  console.log("  Local address : http://localhost:" + PORT);
+  console.log("  RELAY KEY     : " + KEY);
+  console.log("");
+  console.log("  Next: expose it with a free tunnel, e.g.");
+  console.log("    cloudflared tunnel --url http://localhost:" + PORT);
+  console.log("  then give the CocoX agent the RELAY KEY above and the");
+  console.log("  https://...trycloudflare.com URL the tunnel prints.");
+  console.log("");
+});

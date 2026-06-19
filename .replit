@@ -60,3 +60,4 @@ COCOX_ADMIN_KEY = "72822c7ff342d75fed6888e579cc7c4977e1c575b74b1963"
 YT_RELAY_URL = "https://counseling-tin-lucky-autos.trycloudflare.com"
 
 [userenv.development]
+YT_RELAY_URL = "https://counseling-tin-lucky-autos.trycloudflare.com"

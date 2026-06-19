@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "PXrVDy8Mle-hVg279PMtb"
+uri = "file://tools/cocox-home-proxy.tar.gz"
+type = "unspecified"
+title = "Updated CocoX relay (crash-proof)"

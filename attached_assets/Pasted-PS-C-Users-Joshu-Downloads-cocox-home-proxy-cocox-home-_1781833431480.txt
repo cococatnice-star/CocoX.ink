@@ -1,0 +1,71 @@
+PS C:\Users\Joshu\Downloads\cocox-home-proxy\cocox-home-proxy> $env:COCOX_RELAY_KEY="cocox-relay-684bfb5e6ab9dff5267036ef"; node relay.mjs
+>> $env:COCOX_RELAY_KEY="cocox-relay-684bfb5e6ab9dff5267036ef"; node relay.mjs
+
+  CocoX home proxy is running.
+  Local address : http://localhost:8787
+  RELAY KEY     : cocox-relay-684bfb5e6ab9dff5267036ef
+
+  Next: expose it with a free tunnel, e.g.
+    cloudflared tunnel --url http://localhost:8787
+  then give the CocoX agent the RELAY KEY above and the
+  https://...trycloudflare.com URL the tunnel prints.
+
+node:events:487
+      throw er; // Unhandled 'error' event
+      ^
+
+TypeError: terminated
+    at Fetch.onAborted (node:internal/deps/undici/undici:13625:53)
+    at Fetch.emit (node:events:509:28)
+    at Fetch.terminate (node:internal/deps/undici/undici:12755:14)
+    at Object.onError (node:internal/deps/undici/undici:13759:38)
+    at Request.onError (node:internal/deps/undici/undici:3085:31)
+    at Object.errorRequest (node:internal/deps/undici/undici:1942:17)
+    at TLSSocket.onHttpSocketClose (node:internal/deps/undici/undici:7744:14)
+    at TLSSocket.emit (node:events:521:24)
+    at node:net:350:12
+    at TCP.done (node:internal/tls/wrap:674:7)
+Emitted 'error' event on Readable instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  [cause]: SocketError: closed
+      at TLSSocket.onHttpSocketClose (node:internal/deps/undici/undici:7730:35)
+      at TLSSocket.emit (node:events:521:24)
+      at node:net:350:12
+      at TCP.done (node:internal/tls/wrap:674:7) {
+    code: 'UND_ERR_SOCKET',
+    socket: {
+      localAddress: undefined,
+      localPort: undefined,
+      remoteAddress: undefined,
+      remotePort: undefined,
+      remoteFamily: undefined,
+      timeout: undefined,
+      bytesWritten: 1299,
+      bytesRead: 48988344
+    }
+  }
+}
+
+Node.js v24.16.0
+
+  CocoX home proxy is running.
+  Local address : http://localhost:8787
+  RELAY KEY     : cocox-relay-684bfb5e6ab9dff5267036ef
+
+  Next: expose it with a free tunnel, e.g.
+    cloudflared tunnel --url http://localhost:8787
+  then give the CocoX agent the RELAY KEY above and the
+  https://...trycloudflare.com URL the tunnel prints.
+
+PS C:\Users\Joshu\Downloads\cocox-home-proxy\cocox-home-proxy> node relay.mjs
+
+  CocoX home proxy is running.
+  Local address : http://localhost:8787
+  RELAY KEY     : cocox-relay-684bfb5e6ab9dff5267036ef
+
+  Next: expose it with a free tunnel, e.g.
+    cloudflared tunnel --url http://localhost:8787
+  then give the CocoX agent the RELAY KEY above and the
+  https://...trycloudflare.com URL the tunnel prints.

@@ -16,7 +16,18 @@
 
 import http from "node:http";
 import crypto from "node:crypto";
-import { Readable } from "node:stream";
+import { Readable, pipeline } from "node:stream";
+
+// A home relay should never die from a transient network hiccup (a viewer
+// seeking/closing a video drops the connection mid-stream all the time). Log
+// and keep running instead of letting an unhandled error take the whole
+// process down — that was the cause of YouTube "randomly" stopping working.
+process.on("uncaughtException", (err) => {
+  console.error("[relay] ignored error:", (err && err.message) || err);
+});
+process.on("unhandledRejection", (err) => {
+  console.error("[relay] ignored rejection:", (err && err.message) || err);
+});
 
 const PORT = Number(process.env.PORT || 8787);
 let KEY = process.env.COCOX_RELAY_KEY;
@@ -74,6 +85,10 @@ async function fetchFollow(url, method, headers, body) {
 }
 
 const server = http.createServer(async (req, res) => {
+  // Swallow socket-level errors on the request/response so a dropped
+  // connection can never bubble up as an unhandled 'error' event.
+  req.on("error", () => {});
+  res.on("error", () => {});
   try {
     if (req.method !== "POST" || req.headers["x-relay-key"] !== KEY) {
       res.writeHead(403);
@@ -115,12 +130,26 @@ const server = http.createServer(async (req, res) => {
       outHeaders[k] = v;
     });
     res.writeHead(upstream.status, outHeaders);
-    if (upstream.body) Readable.fromWeb(upstream.body).pipe(res);
-    else res.end();
+    if (upstream.body) {
+      // Stream the body, but tolerate the client (or upstream) dropping the
+      // connection mid-video — normal when a viewer seeks, pauses, or closes
+      // the tab. pipeline() routes any such error to the callback and tears the
+      // streams down cleanly, instead of throwing an unhandled 'error' that
+      // would crash the whole relay.
+      pipeline(Readable.fromWeb(upstream.body), res, () => {
+        /* connection ended early; nothing to do */
+      });
+    } else {
+      res.end();
+    }
   } catch (e) {
     if (!res.headersSent) res.writeHead(502);
     res.end("relay error: " + (e && e.message ? e.message : "unknown"));
   }
+});
+
+server.on("clientError", (_err, socket) => {
+  if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
 });
 
 server.listen(PORT, () => {

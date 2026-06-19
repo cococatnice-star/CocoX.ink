@@ -57,6 +57,6 @@ channel = "stable-25_05"
 COCOX_ADMIN_KEY = "72822c7ff342d75fed6888e579cc7c4977e1c575b74b1963"
 
 [userenv.production]
-YT_RELAY_URL = "https://yellow-revealed-lancaster-duncan.trycloudflare.com"
+YT_RELAY_URL = "https://counseling-tin-lucky-autos.trycloudflare.com"
 
 [userenv.development]

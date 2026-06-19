@@ -15,6 +15,7 @@ import shutdownAudio from "@assets/ytmp3free.cc_mild-high-club-homage-instrument
 import bypassAudio from "@assets/ytmp3free.cc_fnaf-freddys-music-box-nostalgic-version-slowed-r_1781565674214.mp3";
 import { ensureUvReady, encodeUvUrl, toTarget } from "@/lib/uv";
 import { BouncingVideoWindow } from "@/components/BouncingVideoWindow";
+import { useToast } from "@/hooks/use-toast";
 
 // Fake "blocker bypass" terminal output — looks like code being rewritten live.
 const BYPASS_SNIPPETS = [
@@ -236,6 +237,7 @@ const toProxied = (input: string): string => {
 };
 
 export default function Home() {
+  const { toast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -1091,6 +1093,19 @@ export default function Home() {
       if (!lockedOut) {
         setShowLauncher(true);
         setIsOpen(true);
+        try {
+          if (localStorage.getItem("cocox_moved_notice") === "1") {
+            localStorage.removeItem("cocox_moved_notice");
+            toast({
+              title: "📌 New website — save this!",
+              description:
+                "CocoX has moved to cocox.ink. Bookmark this link so you can always get back in.",
+              duration: 12000,
+            });
+          }
+        } catch {
+          /* storage unavailable; skip the notice */
+        }
       }
     }, 1300);
   };

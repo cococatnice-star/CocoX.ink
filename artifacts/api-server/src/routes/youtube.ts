@@ -247,9 +247,55 @@ async function resolveDirect(
   return target;
 }
 
+// Copy an upstream media/segment response to the client: pass through the
+// status and the headers a <video>/HLS player needs, force no-store, then pump
+// the body with backpressure so a slow client can't balloon memory.
+async function pipeUpstream(
+  res: import("express").Response,
+  upstream: Response,
+): Promise<void> {
+  res.status(upstream.status);
+  for (const h of [
+    "content-type",
+    "content-length",
+    "content-range",
+    "accept-ranges",
+  ]) {
+    const val = upstream.headers.get(h);
+    if (val) res.setHeader(h, val);
+  }
+  if (!upstream.headers.get("accept-ranges")) {
+    res.setHeader("Accept-Ranges", "bytes");
+  }
+  res.setHeader("Cache-Control", "no-store");
+
+  if (!upstream.body) {
+    res.end();
+    return;
+  }
+
+  const reader = upstream.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && !res.write(Buffer.from(value))) {
+        await new Promise<void>((r) => res.once("drain", r));
+      }
+    }
+    res.end();
+  } catch {
+    res.destroy();
+  }
+}
+
 // GET /api/youtube/stream?v=VIDEO_ID -> the video bytes, streamed from the
-// server so the browser only ever talks to cocox.wtf. Honors HTTP Range so the
+// server so the browser only ever talks to cocox.ink. Honors HTTP Range so the
 // <video> element can seek and start playing before the whole file arrives.
+// This is the progressive (single combined file) path: it only works for short
+// videos that YouTube still offers as a combined audio+video format. Long
+// videos (10min, 1hr) have no combined format, so the client uses the HLS path
+// below and only falls back here when HLS is unavailable.
 router.get("/youtube/stream", async (req, res): Promise<void> => {
   const v = Array.isArray(req.query.v) ? req.query.v[0] : req.query.v;
   if (typeof v !== "string" || !ID_RE.test(v)) {
@@ -275,42 +321,185 @@ router.get("/youtube/stream", async (req, res): Promise<void> => {
       return;
     }
 
-    res.status(upstream.status);
-    for (const h of [
-      "content-type",
-      "content-length",
-      "content-range",
-      "accept-ranges",
-    ]) {
-      const val = upstream.headers.get(h);
-      if (val) res.setHeader(h, val);
-    }
-    if (!upstream.headers.get("accept-ranges")) {
-      res.setHeader("Accept-Ranges", "bytes");
-    }
-    res.setHeader("Cache-Control", "no-store");
-
-    if (!upstream.body) {
-      res.end();
-      return;
-    }
-
-    const reader = upstream.body.getReader();
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value && !res.write(Buffer.from(value))) {
-          await new Promise<void>((r) => res.once("drain", r));
-        }
-      }
-      res.end();
-    } catch {
-      res.destroy();
-    }
+    await pipeUpstream(res, upstream);
   } catch (err) {
     req.log.error({ err, v }, "YouTube stream failed");
     if (!res.headersSent) res.status(502).send("Stream failed");
+    else res.destroy();
+  }
+});
+
+// --- HLS path: works for videos of ANY length ----------------------------
+// YouTube only offers a combined audio+video file for short videos; long ones
+// are split into separate adaptive streams. Rather than mux them server-side,
+// we use the HLS manifest YouTube already publishes (a master .m3u8 listing
+// muxed variant playlists -> segments). hls.js in the browser plays it and
+// only downloads the segments actually watched, which is also much kinder to
+// the home relay's bandwidth on a 1hr video.
+//
+// Every URL inside those manifests is an IP-locked googlevideo URL, so the
+// browser can't fetch them directly (wrong IP + school filter). We proxy all
+// three levels (master -> variant -> segment) through the relay and rewrite
+// each URL to point back at our own endpoints.
+
+function b64urlEncode(s: string): string {
+  return Buffer.from(s, "utf8").toString("base64url");
+}
+function b64urlDecode(s: string): string {
+  return Buffer.from(s, "base64url").toString("utf8");
+}
+
+// Rewrite one manifest URI (absolute or relative) to a same-origin proxy URL.
+function rewriteUri(rawUri: string, baseUrl: string, endpoint: string): string {
+  const abs = new URL(rawUri, baseUrl).toString();
+  return `/api/youtube/${endpoint}?u=${b64urlEncode(abs)}`;
+}
+
+// Rewrite every resource URL in an m3u8 so it routes back through us. In a
+// master playlist all children are variant/audio playlists; in a media
+// playlist all children are segments (incl. EXT-X-MAP init + EXT-X-KEY).
+function rewritePlaylist(
+  text: string,
+  baseUrl: string,
+  kind: "master" | "media",
+): string {
+  const endpoint = kind === "master" ? "hls-variant" : "hls-seg";
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      if (line.length === 0) return line;
+      if (line.startsWith("#")) {
+        // Tags like EXT-X-MEDIA / EXT-X-MAP / EXT-X-KEY carry URI="..." attrs.
+        return line.replace(
+          /URI="([^"]+)"/g,
+          (_m, uri: string) => `URI="${rewriteUri(uri, baseUrl, endpoint)}"`,
+        );
+      }
+      // A bare line is a resource URL (variant playlist or segment).
+      return rewriteUri(line, baseUrl, endpoint);
+    })
+    .join("\n");
+}
+
+// Resolve the HLS master manifest URL for a video. Not all clients expose one,
+// so try the clients that reliably do. The URL is not ciphered, so no decipher
+// step is needed.
+async function resolveHlsManifest(
+  yt: Innertube,
+  v: string,
+  log: Request["log"],
+): Promise<string | undefined> {
+  const HLS_CLIENTS = ["IOS", "TV_EMBEDDED", "ANDROID", "MWEB", "WEB"] as const;
+  for (const client of HLS_CLIENTS) {
+    try {
+      const info = await yt.getInfo(v, { client });
+      const url = info.streaming_data?.hls_manifest_url;
+      if (url && asYouTubeMediaUrl(url)) return url;
+    } catch (err) {
+      log.warn({ err, client, v }, "YouTube HLS client attempt failed");
+    }
+  }
+  return undefined;
+}
+
+async function resolveHls(
+  v: string,
+  log: Request["log"],
+): Promise<string | undefined> {
+  let yt = await getInnertube();
+  let url = await resolveHlsManifest(yt, v, log);
+  if (!url) {
+    innertubePromise = null;
+    yt = await getInnertube();
+    url = await resolveHlsManifest(yt, v, log);
+  }
+  return url;
+}
+
+// GET /api/youtube/hls?v=VIDEO_ID -> rewritten master playlist.
+router.get("/youtube/hls", async (req, res): Promise<void> => {
+  const v = Array.isArray(req.query.v) ? req.query.v[0] : req.query.v;
+  if (typeof v !== "string" || !ID_RE.test(v)) {
+    res.status(400).send("Invalid video id");
+    return;
+  }
+  try {
+    const manifestUrl = await resolveHls(v, req.log);
+    const master = asYouTubeMediaUrl(manifestUrl);
+    if (!master) {
+      req.log.error({ v }, "No HLS manifest found");
+      res.status(502).send("No HLS manifest");
+      return;
+    }
+    const upstream = await fetchYouTubeMedia(master, {});
+    if (!upstream.ok) {
+      await upstream.body?.cancel();
+      res.status(502).send("HLS manifest fetch failed");
+      return;
+    }
+    const text = await upstream.text();
+    res.status(200);
+    res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(rewritePlaylist(text, master.toString(), "master"));
+  } catch (err) {
+    req.log.error({ err, v }, "YouTube HLS failed");
+    if (!res.headersSent) res.status(502).send("HLS failed");
+    else res.destroy();
+  }
+});
+
+// GET /api/youtube/hls-variant?u=B64URL -> rewritten media (variant) playlist.
+router.get("/youtube/hls-variant", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.query.u) ? req.query.u[0] : req.query.u;
+  const target =
+    typeof raw === "string" ? asYouTubeMediaUrl(b64urlDecode(raw)) : null;
+  if (!target) {
+    res.status(400).send("Invalid url");
+    return;
+  }
+  try {
+    const upstream = await fetchYouTubeMedia(target, {});
+    if (!upstream.ok) {
+      await upstream.body?.cancel();
+      res.status(502).send("HLS variant fetch failed");
+      return;
+    }
+    const text = await upstream.text();
+    res.status(200);
+    res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(rewritePlaylist(text, target.toString(), "media"));
+  } catch (err) {
+    req.log.error({ err }, "YouTube HLS variant failed");
+    if (!res.headersSent) res.status(502).send("HLS variant failed");
+    else res.destroy();
+  }
+});
+
+// GET /api/youtube/hls-seg?u=B64URL -> raw segment bytes (Range honored).
+router.get("/youtube/hls-seg", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.query.u) ? req.query.u[0] : req.query.u;
+  const target =
+    typeof raw === "string" ? asYouTubeMediaUrl(b64urlDecode(raw)) : null;
+  if (!target) {
+    res.status(400).send("Invalid url");
+    return;
+  }
+  try {
+    const range = req.get("range");
+    const upstream = await fetchYouTubeMedia(target, {
+      headers: range ? { Range: range } : {},
+    });
+    if (!upstream.ok && upstream.status !== 206) {
+      await upstream.body?.cancel();
+      res.status(502).send("HLS segment error");
+      return;
+    }
+    await pipeUpstream(res, upstream);
+  } catch (err) {
+    req.log.error({ err }, "YouTube HLS segment failed");
+    if (!res.headersSent) res.status(502).send("HLS segment failed");
     else res.destroy();
   }
 });

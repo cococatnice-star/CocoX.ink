@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import Hls from "hls.js";
 import { RotateCw, X, Crown, Check, Globe, AlertTriangle, Play, Power, LayoutGrid, Compass } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import catImage from "@assets/download2111_1780433646415.png";
@@ -342,6 +343,7 @@ export default function Home() {
   const [ytMp4Url, setYtMp4Url] = useState("");
   const [ytMp4Id, setYtMp4Id] = useState<string | null>(null);
   const [ytMp4Error, setYtMp4Error] = useState(false);
+  const ytVideoRef = useRef<HTMLVideoElement>(null);
 
   // Owner mode: unlocked by entering the correct access code. Persisted so a
   // returning owner stays owner across reloads (and can still toggle off the
@@ -845,6 +847,57 @@ export default function Home() {
       window.clearInterval(id);
     };
   }, [showCaster]);
+
+  // Attach the YouTube player whenever a video id is chosen. We prefer HLS
+  // (works for ANY length and only downloads watched segments) and fall back to
+  // the progressive MP4 endpoint if HLS can't load — that path still covers
+  // short videos. The <video> uses key={ytMp4Id}, so this re-runs per video.
+  useEffect(() => {
+    if (!ytMp4Id) return;
+    const video = ytVideoRef.current;
+    if (!video) return;
+
+    const hlsSrc = `/api/youtube/hls?v=${ytMp4Id}`;
+    const progressiveSrc = `/api/youtube/stream?v=${ytMp4Id}`;
+    let hls: Hls | null = null;
+    let usedFallback = false;
+    let canceled = false;
+
+    const tryPlay = () => video.play().catch(() => undefined);
+
+    const fallbackToProgressive = () => {
+      if (canceled || usedFallback) return;
+      usedFallback = true;
+      if (hls) {
+        hls.destroy();
+        hls = null;
+      }
+      video.src = progressiveSrc;
+      tryPlay();
+    };
+
+    if (Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true });
+      hls.loadSource(hlsSrc);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, tryPlay);
+      hls.on(Hls.Events.ERROR, (_evt, data) => {
+        if (data.fatal) fallbackToProgressive();
+      });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      // Safari / iOS play HLS natively.
+      video.src = hlsSrc;
+      video.addEventListener("error", fallbackToProgressive, { once: true });
+      tryPlay();
+    } else {
+      fallbackToProgressive();
+    }
+
+    return () => {
+      canceled = true;
+      if (hls) hls.destroy();
+    };
+  }, [ytMp4Id]);
 
   // Play the secret video from the start whenever it's shown (Shift+.).
   useEffect(() => {
@@ -2580,10 +2633,9 @@ export default function Home() {
               {ytMp4Id ? (
                 <video
                   key={ytMp4Id}
-                  src={`/api/youtube/stream?v=${ytMp4Id}`}
+                  ref={ytVideoRef}
                   className="h-full w-full"
                   controls
-                  autoPlay
                   playsInline
                   data-testid="yt-mp4-video"
                   onError={() => setYtMp4Error(true)}
